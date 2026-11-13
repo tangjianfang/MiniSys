@@ -102,5 +102,16 @@ TEST_F(AiCacheTests, HistoryTabIsNotExported) {
     EXPECT_FALSE(AiCache::ExportTab(TabId::History, {}, 0, false));
 }
 
+TEST_F(AiCacheTests, StatusTextReportsCountsAndMissingTabs) {
+    std::vector<ScanItem> rows{MakeRow(L"C:\\tmp\\a", 123, 456)};
+    ASSERT_TRUE(AiCache::ExportTab(TabId::Junk, rows, 789, false));
+    auto text = AiCache::StatusText();
+    EXPECT_NE(text.find(L"垃圾清理"), std::wstring::npos);
+    EXPECT_NE(text.find(L"1 项"), std::wstring::npos);
+    EXPECT_NE(text.find(L"大文件/去重"), std::wstring::npos);
+    EXPECT_NE(text.find(L"无缓存"), std::wstring::npos);   // unscanned tab
+    EXPECT_NE(text.find(L"扫描范围"), std::wstring::npos);
+}
+
 } // namespace
 } // namespace minisys

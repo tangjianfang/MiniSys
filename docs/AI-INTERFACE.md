@@ -48,23 +48,28 @@ GUI 中每次扫描/搜索完成、执行删除后、失效行清理后自动重
 时会把上次会话的缓存结果原样导出（`_meta.restoredFromSessionCache=true`）。
 无头模式 `-ai-scan` 也会刷新全部四个扫描页。
 
-## 2. 全盘扫描（无头）
+## 2. 命令行（v2.27 完整 CLI）
 
 ```
-MiniSys.exe -ai-scan
+MiniSys.exe scan   [--tab junk|largefiles|apps|foldertree|all]   # 默认 all
+MiniSys.exe search <查询词> [--path]                              # --path=匹配完整路径
+MiniSys.exe delete <request-file> [--dry-run]
+MiniSys.exe status
+MiniSys.exe help
 ```
 
-无 UI 顺序跑完 垃圾清理 → 大文件/去重 → 应用 → 文件夹分析，然后退出。
-进度打到父终端（若有）与 `%LOCALAPPDATA%\MiniSys\logs\minisys.log`。
-退出码：`0` 成功；`3` GUI 实例正在运行（先关闭或加 `-takeover`）；`5` 超时/忙。
+- `scan`：无 UI 顺序（或单页）扫描并刷新 AI 缓存；进度打到父终端与日志。
+- `search`：经文件索引搜索（首次自动建索引）；支持 `folder:` / `file:` /
+  `ext:cpp;h` 过滤词与 `* ?` 通配符；命中写入 `results-search.jsonl`。
+- `status`：打印范围、各页缓存行数/时间、磁盘剩余。
+- `help`：完整用法。
+- 兼容别名：`-ai-scan` = `scan`；`-ai-delete <file>` = `delete <file>`。
+- GUI 打开时 scan/search 拒绝执行——加 `-takeover` 先自动关闭旧实例。
 
-注意：`-ai-scan` 不重建文件搜索索引、不产出 `results-search.jsonl`
-（搜索结果由 GUI 内的搜索行为生成）。
-
-## 3. 清理请求（无头）
+## 3. 清理请求（delete）
 
 ```
-MiniSys.exe -ai-delete <request-file> [-dry-run]
+MiniSys.exe delete <request-file> [--dry-run]
 ```
 
 `request-file` 是 UTF-8 文本，两种行格式可混用（`#` 开头为注释）：
@@ -116,16 +121,18 @@ AI 的评估结论**不会**绕过以下任何一条；每条都是工具内置�
 ## 5. 建议工作流（AI 侧）
 
 ```
-1) MiniSys.exe -ai-scan                     # 刷新缓存
-2) 读 %LOCALAPPDATA%\MiniSys\ai\results-*.jsonl
-3) 自行评估：优先 risk=safe/recommended、可再生的缓存；对
+1) MiniSys.exe status                       # 看范围与缓存现状
+2) MiniSys.exe scan                         # 刷新全部（或 --tab 单页）
+   （可选）MiniSys.exe search "ext:pdb"    # 定向搜索也进缓存
+3) 读 %LOCALAPPDATA%\MiniSys\ai\results-*.jsonl
+4) 自行评估：优先 risk=safe/recommended、可再生的缓存；对
    groupKey 分组保留最新一份；对 cautious 自行权衡
-4) 写 request.txt（只写缓存里存在的路径）
-5) MiniSys.exe -ai-delete request.txt -dry-run
-6) 读 ai-delete-report.jsonl，确认无 SKIPPED_CHANGED/FAILED
-7) MiniSys.exe -ai-delete request.txt       # 真正执行
-8) （可选）再次 -ai-scan 验证空间已释放
+5) 写 request.txt（只写缓存里存在的路径）
+6) MiniSys.exe delete request.txt --dry-run
+7) 读 ai-delete-report.jsonl，确认无 SKIPPED_CHANGED/FAILED
+8) MiniSys.exe delete request.txt           # 真正执行
+9) （可选）MiniSys.exe status / scan 验证空间已释放
 ```
 
-约束：GUI 打开时两个无头模式都会拒绝执行（退出码 3）——缓存与
-history.jsonl 不并发写。需要换实例时先 `MiniSys.exe -takeover`。
+约束：GUI 打开时 scan/search/delete 都会拒绝（退出码 3）——缓存与
+history.jsonl 不并发写；scan/search 可加 `-takeover` 自动接管。

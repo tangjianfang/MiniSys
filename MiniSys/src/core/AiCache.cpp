@@ -248,5 +248,33 @@ bool WriteReadme() {
     return WriteTextAtomic(path, text);
 }
 
+std::wstring StatusText() {
+    std::wstring out = L"扫描范围: " + Scope::Describe() + L"\n";
+    static const TabId kTabs[] = { TabId::Junk, TabId::LargeFiles, TabId::Search,
+                                   TabId::FolderTree, TabId::Apps };
+    static const wchar_t* kLabels[] = { L"垃圾清理  ", L"大文件/去重", L"文件搜索  ",
+                                        L"文件夹分析", L"应用迁移  " };
+    for (size_t i = 0; i < 5; ++i) {
+        std::vector<ScanItem> items;
+        uint64_t scanAt = 0;
+        std::wstring line = std::wstring(L"  ") + kLabels[i] + L": ";
+        if (!LoadTab(kTabs[i], items, scanAt)) {
+            out += line + L"（无缓存 — 未扫描过）\n";
+            continue;
+        }
+        unsigned long long bytes = 0;
+        for (const auto& it : items) bytes += it.sizeBytes;
+        line += FormatW(L"%zu 项 / %s", items.size(), FormatSize(bytes).c_str());
+        if (scanAt != 0) {
+            line += L"，扫描于 " + FiletimeText(scanAt);
+        } else {
+            line += L"，时间未知（会话恢复的缓存）";
+        }
+        out += line + L"\n";
+    }
+    out += L"缓存目录: " + Dir().wstring() + L"\n";
+    return out;
+}
+
 } // namespace AiCache
 } // namespace minisys

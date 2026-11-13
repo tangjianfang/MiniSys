@@ -128,7 +128,8 @@ AI 依据缓存路径直接清理;工具定位为全盘扫描替代品/中间件
 
 ### 交付
 
-- core/AiCache:每个结果页镜像为 %LOCALAPPDATA%\MiniSysiesults-<tab>.jsonl
+- core/AiCache:每个结果页镜像为 %LOCALAPPDATA%\MiniSysi
+esults-<tab>.jsonl
   (UTF-8 JSONL,首行 _meta 头;行含 path/sizeBytes/risk/recommended/ruleId/
   groupKey/lastWriteFiletime 等;mtime 与 scannedAtFiletime 以字符串存 u64,
   规避 Json double 对 1.3e17 级 FILETIME 的精度截断)。发布点:扫描完成/搜索
@@ -148,3 +149,19 @@ AI 依据缓存路径直接清理;工具定位为全盘扫描替代品/中间件
 
 评估决策归 AI,安全闸不可协商——工具永远只删"缓存里出现过、磁盘未变、
 不在保护名单、非链接"的路径;重复组无论谁来请求都保留最新一份。
+
+## Round 5 — 2026-11-13 深夜(v2.27):完整命令行 CLI
+
+**触发**:用户"增加cli命令行执行"。v2.26 只有 -ai-scan/-ai-delete 两个旗标;
+本轮把无头入口扩展成完整命令面,GUI 能做的(扫描/搜索/删除/查看)全部 CLI 可达。
+
+### 交付
+
+- core/Cli:纯解析模块(命令词 scan/search/delete/status/help + --tab/--path/
+  --dry-run/--query/-takeover 选项;旧旗标作别名;错误用法映射到 Help 而不是
+  静默全盘扫描),9 组单元测试。
+- main.cpp 分发器重构:scan 支持 --tab 单页;search 走卷索引(缺失时先构建,
+  Scope 范围感知,命中写 results-search.jsonl);status 汇总范围/各页缓存行数
+  与时间/磁盘剩余(AiCache::StatusText);scan/search 支持 -takeover 自动接管。
+- docs/AI-INTERFACE.md §2/§5 改写为命令行参考与新工作流。
+- 实测:status/scan --tab junk/search "ext:pdb" 全链路通过。

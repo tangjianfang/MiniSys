@@ -122,6 +122,7 @@
     <ClCompile Include="src\core\PermanentDeleteOp.cpp" />
     <ClCompile Include="src\core\Scope.cpp" />
     <ClCompile Include="src\core\AiCache.cpp" />
+    <ClCompile Include="src\core\Cli.cpp" />
     <ClCompile Include="src\core\AiDelete.cpp" />
     <ClCompile Include="src\platform\Junction.cpp" />
     <ClCompile Include="src\platform\RestartManager.cpp" />
@@ -170,6 +171,7 @@
     <ClInclude Include="src\core\PermanentDeleteOp.h" />
     <ClInclude Include="src\core\Scope.h" />
     <ClInclude Include="src\core\AiCache.h" />
+    <ClInclude Include="src\core\Cli.h" />
     <ClInclude Include="src\core\AiDelete.h" />
     <ClInclude Include="src\platform\Junction.h" />
     <ClInclude Include="src\platform\RestartManager.h" />

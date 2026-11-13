@@ -9,6 +9,7 @@
 // base directory for the whole test process.
 #include <gtest/gtest.h>
 
+#include "core/AiCache.h"
 #include "core/OperationLog.h"
 #include "core/SessionService.h"
 #include "util/Logger.h"
@@ -29,6 +30,11 @@ int main(int argc, wchar_t** argv) {
     // r7 review driver did exactly that once).
     minisys::OperationLog::SetHistoryPathForTesting(
         cacheBase / L"history-default.jsonl");
+    // v2.27: SessionService publishes every results mutation to the AI
+    // cache — redirect THAT too, or scan tests overwrite the user's real
+    // %LOCALAPPDATA%\MiniSys\ai files with fake rows (live-verified: the
+    // status command showed test data in the real cache).
+    minisys::AiCache::SetDirForTesting(cacheBase / L"ai");
 
     // OperationLog tests manage their own per-test history files.
     ::testing::InitGoogleTest(&argc, argv);

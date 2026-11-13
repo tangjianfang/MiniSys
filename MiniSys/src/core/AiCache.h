@@ -46,5 +46,9 @@ bool LoadTab(TabId tab, std::vector<ScanItem>& out, uint64_t& scanAtOut);
 // The little orientation note dropped next to the JSONL files.
 bool WriteReadme();
 
+// v2.27 CLI: one multi-line status report over the current cache — scope,
+// per-tab row counts + scan times (age), missing files flagged. Pure read.
+std::wstring StatusText();
+
 } // namespace AiCache
 } // namespace minisys

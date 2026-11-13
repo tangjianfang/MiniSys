@@ -95,6 +95,7 @@
     <ClCompile Include="tests\ScopeTests.cpp" />
     <ClCompile Include="tests\AiCacheTests.cpp" />
     <ClCompile Include="tests\AiDeleteTests.cpp" />
+    <ClCompile Include="tests\CliTests.cpp" />
     <ClCompile Include="tests\OperationLogTests.cpp" />
     <ClCompile Include="tests\JunkRulesTests.cpp" />
     <ClCompile Include="tests\GuardRailsP0Tests.cpp" />
@@ -113,6 +114,7 @@
     <ClCompile Include="..\MiniSys\src\core\PermanentDeleteOp.cpp" />
     <ClCompile Include="..\MiniSys\src\core\Scope.cpp" />
     <ClCompile Include="..\MiniSys\src\core\AiCache.cpp" />
+    <ClCompile Include="..\MiniSys\src\core\Cli.cpp" />
     <ClCompile Include="..\MiniSys\src\core\AiDelete.cpp" />
     <ClCompile Include="..\MiniSys\src\core\JunkRules.cpp" />
     <ClCompile Include="..\MiniSys\src\core\VolumeIndex.cpp" />
