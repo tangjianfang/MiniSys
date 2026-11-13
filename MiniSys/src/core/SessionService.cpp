@@ -1,5 +1,6 @@
 #include "core/SessionService.h"
 
+#include "core/AiCache.h"
 #include "core/DeleteOp.h"
 #include "core/DelegateOp.h"
 #include "core/GuardRails.h"
@@ -110,6 +111,23 @@ std::vector<ScanItem> SessionService::Results(TabId tab) const {
 void SessionService::StoreResults(TabId tab, std::vector<ScanItem> items) {
     std::lock_guard<std::mutex> g(resultsMu_);
     results_[static_cast<size_t>(tab)] = std::move(items);
+}
+
+// v2.26: mirror one tab's current rows to the AI text cache (see
+// core/AiCache.h). Called on the worker after every results mutation and on
+// session-restore; History is OperationLog's own store and never mirrored.
+void SessionService::PublishAi(TabId tab) {
+    if (tab < TabId::Junk || tab >= TabId::Count || tab == TabId::History) return;
+    std::vector<ScanItem> items;
+    uint64_t scanAt = 0;
+    bool fromCache = false;
+    {
+        std::lock_guard<std::mutex> g(resultsMu_);
+        items      = results_[static_cast<size_t>(tab)];
+        scanAt     = scanAt_[static_cast<size_t>(tab)];
+        fromCache  = fromCache_[static_cast<size_t>(tab)];
+    }
+    AiCache::ExportTab(tab, items, scanAt, fromCache);
 }
 
 // ---- v2.5: persisted scan results -------------------------------------------
@@ -313,11 +331,17 @@ bool SessionService::TryLoadCachedResults(TabId tab) {
             }
         }
 
-        std::lock_guard<std::mutex> g(resultsMu_);
-        if (!results_[static_cast<size_t>(tab)].empty()) return false;
-        results_[static_cast<size_t>(tab)]    = std::move(items);
-        scanAt_[static_cast<size_t>(tab)]     = scanAt;
-        fromCache_[static_cast<size_t>(tab)]  = true;
+        {
+            std::lock_guard<std::mutex> g(resultsMu_);
+            if (!results_[static_cast<size_t>(tab)].empty()) return false;
+            results_[static_cast<size_t>(tab)]    = std::move(items);
+            scanAt_[static_cast<size_t>(tab)]     = scanAt;
+            fromCache_[static_cast<size_t>(tab)]  = true;
+        }
+        // v2.26: session-restore also refreshes the AI cache — OUTSIDE the
+        // results lock (PublishAi takes it itself; double-locking a
+        // std::mutex on one thread is UB).
+        PublishAi(tab);
         return true;
     } catch (const std::exception& ex) {
         MS_LOG_WARN(L"Results cache load failed (tab %d): %hs",
@@ -518,6 +542,7 @@ bool SessionService::IdleMaintenanceAsync() {
             }
             StoreResults(tab, kept);   // copy in (SaveResultsCache reads results_)
             SaveResultsCache(tab);     // persist the pruned list
+            PublishAi(tab);            // v2.26: mirror the prune to the AI cache
             {
                 std::lock_guard<std::mutex> g(verifyMu_);
                 lastDeadByTab_[static_cast<int>(tab)] = std::move(dead);
@@ -702,6 +727,7 @@ bool SessionService::SearchAsync(const std::wstring& query, bool matchPath) {
                 lastSave = std::chrono::steady_clock::now();
                 SaveResultsCache(TabId::Search);
             }
+            PublishAi(TabId::Search);   // v2.26: search results feed the AI cache
         }
         SetProgress(cancelScan_.load()
             ? L"搜索已取消（有新输入）"
@@ -767,6 +793,7 @@ void SessionService::RunScan(TabId tab, std::shared_ptr<Scanner> scanner, HWND h
     }
     if (!cancelScan_.load()) {
         SaveResultsCache(tab);   // v2.5: persist for the next session
+        PublishAi(tab);          // v2.26: mirror to the AI text cache
     }
     Post(hwnd, WM_APP_SCAN_DONE);
 }
@@ -932,18 +959,29 @@ void SessionService::RunPlan(const CleanPlan plan, HWND hwnd) {
     // Drop succeeded items from the live result list (by path — REVIEW
     // P1-1: indices refer to the snapshot, the live list may differ).
     if (!succeededIdx.empty()) {
-        std::lock_guard<std::mutex> g(resultsMu_);
-        auto& live = results_[static_cast<size_t>(plan.tab)];
-        std::vector<ScanItem> kept;
-        kept.reserve(live.size());
-        for (auto& it : live) {
-            bool done = false;
-            for (size_t i : succeededIdx) {
-                if (i < items.size() && it.path == items[i].path) { done = true; break; }
+        std::vector<ScanItem> after;
+        uint64_t scanAt = 0;
+        bool fromCache = false;
+        {
+            std::lock_guard<std::mutex> g(resultsMu_);
+            auto& live = results_[static_cast<size_t>(plan.tab)];
+            std::vector<ScanItem> kept;
+            kept.reserve(live.size());
+            for (auto& it : live) {
+                bool done = false;
+                for (size_t i : succeededIdx) {
+                    if (i < items.size() && it.path == items[i].path) { done = true; break; }
+                }
+                if (!done) kept.push_back(std::move(it));
             }
-            if (!done) kept.push_back(std::move(it));
+            live = std::move(kept);
+            after     = live;                                   // copy under lock
+            scanAt    = scanAt_[static_cast<size_t>(plan.tab)];
+            fromCache = fromCache_[static_cast<size_t>(plan.tab)];
         }
-        live = std::move(kept);
+        // v2.26: the AI cache must not keep advertising deleted paths
+        // (outside the results lock — ExportTab does its own I/O).
+        AiCache::ExportTab(plan.tab, after, scanAt, fromCache);
     }
 
     {
@@ -1190,6 +1228,7 @@ bool SessionService::VerifyPathsAsync(TabId tab, std::vector<std::wstring> paths
             if (kept.size() != items.size()) {
                 StoreResults(tab, kept);
                 SaveResultsCache(tab);
+                PublishAi(tab);   // v2.26: pruned rows leave the AI cache too
             }
         }
         {

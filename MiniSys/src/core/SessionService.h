@@ -210,6 +210,7 @@ private:
     void RunPlan(const CleanPlan plan, HWND hwnd);
     void RunEmptyQuarantine(HWND hwnd);
     void SaveResultsCache(TabId tab, bool allowEmpty = false);   // v2.5/v2.9
+    void PublishAi(TabId tab);   // v2.26: mirror results to core/AiCache
 
     void SetProgress(const std::wstring& text);
     void Post(HWND hwnd, UINT msg, WPARAM wp = 0, LPARAM lp = 0);

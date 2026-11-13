@@ -120,3 +120,31 @@ FindWindowW 需 CharSet.Unicode,主窗口句柄以进程 MainWindowHandle 为准
 - 测试:PermanentDeleteOpTests(7)/ScopeTests(4)/PlanBuilder 重复组(3)/
   GuardRails irreversible(1)/JunkRules 降级断言(1);测试 main 增加
   OperationLog 默认重定向(r7 测试草案 #9)。131 项全部通过。
+
+## Round 4 — 2026-11-13 晚(v2.26):AI 中间件接口
+
+**触发**:用户需求——所有扫描/搜索/分析结果落成文本缓存供 AI 读取评估;
+AI 依据缓存路径直接清理;工具定位为全盘扫描替代品/中间件,删除评估与风险交给 AI。
+
+### 交付
+
+- core/AiCache:每个结果页镜像为 %LOCALAPPDATA%\MiniSysiesults-<tab>.jsonl
+  (UTF-8 JSONL,首行 _meta 头;行含 path/sizeBytes/risk/recommended/ruleId/
+  groupKey/lastWriteFiletime 等;mtime 与 scannedAtFiletime 以字符串存 u64,
+  规避 Json double 对 1.3e17 级 FILETIME 的精度截断)。发布点:扫描完成/搜索
+  完成/会话恢复/执行后/失效行清理后。
+- core/AiDelete + 无头 CLI:
+  - MiniSys.exe -ai-scan:无 UI 跑完四页扫描后退出(GUI 运行时拒绝,退出码 3);
+  - MiniSys.exe -ai-delete <request> [-dry-run]:裸路径或 JSON 行请求;
+    每条路径过完整安全闸(缓存成员资格/保护路径/reparse/大小+mtime 复验/
+    重复组整组保留最新),幸存者走 PermanentDeleteOp 永久删除并审计;
+    逐项裁决写 aii-delete-report.jsonl。
+- docs/AI-INTERFACE.md:AI 侧契约(格式/退出码/安全闸/建议工作流)。
+- 测试:AiCacheTests(5)/AiDeleteTests(5),共 141 项全部通过。修复过程中
+  消灭一个自伤 bug:PublishAi 曾在 resultsMu_ 已持锁区域内再次加锁(std::mutex
+  同线程双重加锁 UB,CacheTrust 测试当场翻车),改为锁外发布。
+
+### 设计立场
+
+评估决策归 AI,安全闸不可协商——工具永远只删"缓存里出现过、磁盘未变、
+不在保护名单、非链接"的路径;重复组无论谁来请求都保留最新一份。

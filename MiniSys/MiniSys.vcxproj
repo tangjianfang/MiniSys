@@ -121,6 +121,8 @@
     <ClCompile Include="src\core\OperationLog.cpp" />
     <ClCompile Include="src\core\PermanentDeleteOp.cpp" />
     <ClCompile Include="src\core\Scope.cpp" />
+    <ClCompile Include="src\core\AiCache.cpp" />
+    <ClCompile Include="src\core\AiDelete.cpp" />
     <ClCompile Include="src\platform\Junction.cpp" />
     <ClCompile Include="src\platform\RestartManager.cpp" />
     <ClCompile Include="src\platform\CrashDump.cpp" />
@@ -167,6 +169,8 @@
     <ClInclude Include="src\core\OperationLog.h" />
     <ClInclude Include="src\core\PermanentDeleteOp.h" />
     <ClInclude Include="src\core\Scope.h" />
+    <ClInclude Include="src\core\AiCache.h" />
+    <ClInclude Include="src\core\AiDelete.h" />
     <ClInclude Include="src\platform\Junction.h" />
     <ClInclude Include="src\platform\RestartManager.h" />
     <ClInclude Include="src\platform\CrashDump.h" />
