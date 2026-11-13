@@ -392,7 +392,11 @@ void JunkScanner::Scan(std::vector<ScanItem>& out,
             it.title       = L"清空回收站（所有磁盘）";
             it.path        = L"$RECYCLE.BIN";
             it.sizeBytes   = info.sizeBytes;
-            it.detail      = FormatW(L"%llu 项 — 不可逆", info.itemCount);
+            // v2.25 (REVIEW-2026-11-13 F7): the bin holds the user's OWN
+            // previously-deleted files too — the wording must say so before
+            // an irreversible empty.
+            it.detail      = FormatW(L"%llu 项 — 不可逆（含您手动删除放入回收站的文件）",
+                                     info.itemCount);
             it.recommended = false;
             it.dangerous   = true;
             it.riskLevel   = RiskLevel::Advanced;

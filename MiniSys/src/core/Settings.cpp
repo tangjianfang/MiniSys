@@ -41,6 +41,35 @@ Settings Settings::Load() {
     s.lastTab = static_cast<int>(j.Get(L"lastTab").AsInt(0));
     // v2.11: user-added dev-cache roots.
     s.devCacheRoots = j.Get(L"devCacheRoots").AsString();
+    // v2.25: global scan scope.
+    s.scopeDrives = j.Get(L"scopeDrives").AsString();
+    const Json& sp = j.Get(L"scopePaths");
+    if (sp.IsArray()) {
+        for (size_t i = 0; i < sp.Size(); ++i) {
+            auto v = sp.At(i).AsString();
+            if (!v.empty()) s.scopePaths.push_back(std::move(v));
+        }
+    }
+    {
+        // v2.25 migration: the old devCacheRoots (dev-cache-only) folds into
+        // the global scopePaths so no configured root is lost; dedup keeps
+        // the list clean when both keys carry the same path.
+        std::wstring cur, joined = s.devCacheRoots;
+        auto flush = [&] {
+            if (cur.empty()) return;
+            bool dup = false;
+            for (const auto& p : s.scopePaths) {
+                if (IEquals(p, cur)) { dup = true; break; }
+            }
+            if (!dup) s.scopePaths.push_back(cur);
+            cur.clear();
+        };
+        for (wchar_t ch : joined) {
+            if (ch == L';' || ch == L',') flush();
+            else if (ch != L' ') cur += ch;
+        }
+        flush();
+    }
     const Json& ex = j.Get(L"exclusions");
     if (ex.IsArray()) {
         for (size_t i = 0; i < ex.Size(); ++i) {
@@ -62,6 +91,12 @@ void Settings::Save() const {
     j.Set(L"searchMatchPath", Json(searchMatchPath));
     j.Set(L"lastTab", Json(static_cast<double>(lastTab)));
     j.Set(L"devCacheRoots", Json(devCacheRoots));
+    j.Set(L"scopeDrives", Json(scopeDrives));
+    {
+        Json sp = Json::Array();
+        for (const auto& p : scopePaths) sp.Push(Json(p));
+        j.Set(L"scopePaths", sp);
+    }
     Json arr = Json::Array();
     for (const auto& e : exclusions) arr.Push(Json(e));
     j.Set(L"exclusions", arr);

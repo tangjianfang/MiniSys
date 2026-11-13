@@ -1,6 +1,6 @@
 #include "core/DevBuildCache.h"
 
-#include "core/Settings.h"
+#include "core/Scope.h"
 #include "util/DirSizeCache.h"
 #include "util/Logger.h"
 #include "util/PathUtils.h"
@@ -102,7 +102,7 @@ void EmitArtifact(const fs::path& dir, const std::wstring& name,
     it.sizeBytes       = sizeBytes;
     it.lastWriteFiletime = lastWrite;
     it.createTime      = lastWrite;
-    it.detail          = dir.wstring() + L"\n下次编译会自动重建；移入隔离区可随时还原";
+    it.detail          = dir.wstring() + L"\n下次编译会自动重建；执行将永久删除，不可还原";
     it.recommended     = !cautious;
     it.riskLevel       = cautious ? RiskLevel::Cautious : RiskLevel::Safe;
     it.strategy        = CleanStrategy::Quarantine;
@@ -143,37 +143,35 @@ bool IsProjectMarkerName(const std::wstring& n)   { return IsProjectMarkerNameIm
 std::vector<fs::path> SearchRoots() {
     std::vector<fs::path> roots;
     auto profile = UserProfileDir();
-    if (!profile.empty()) roots.push_back(profile);
+    // v2.25: the profile root only stays in scope when its drive is
+    // selected in 设置 (default: all drives, so behaviour is unchanged
+    // unless the user narrowed the scope).
+    if (!profile.empty()) {
+        auto pw = profile.wstring();
+        if (pw.size() >= 2 && pw[1] == L':' && Scope::DriveSelected(pw[0])) {
+            roots.push_back(profile);
+        }
+    }
 
-    // v2.11 (磁盘瘦身助手): conventional code roots on EVERY fixed drive
-    // (projects rarely all live on C:), kept only when they exist.
+    // v2.11 (磁盘瘦身助手): conventional code roots — v2.25: on every
+    // SCOPED drive, kept only when they exist.
     static const wchar_t* kNames[] = { L"src", L"code", L"dev", L"repos",
                                        L"projects", L"work", L"github",
                                        L"golang" };
     std::error_code ec;
-    for (const auto& root : EnumerateDrives()) {
+    for (const auto& root : Scope::Drives()) {
         for (const wchar_t* name : kNames) {
             fs::path p = fs::path(root) / name;
             if (fs::is_directory(p, ec)) roots.push_back(p);
         }
     }
 
-    // User-configured extra roots (settings.json "devCacheRoots", ';'/','-
-    // separated).
-    std::wstring extras = Settings::Load().devCacheRoots;
-    std::wstring cur;
-    auto flush = [&](std::wstring& tok) {
-        if (tok.size() >= 2 && tok[1] == L':') {
-            fs::path p(tok);
-            if (fs::is_directory(p, ec)) roots.push_back(std::move(p));
-        }
-        tok.clear();
-    };
-    for (wchar_t ch : extras) {
-        if (ch == L';' || ch == L',') flush(cur);
-        else if (ch != L' ') cur += ch;
+    // v2.25: user-configured extra paths from 设置 (folders only — the
+    // discovery walk needs directories; the old devCacheRoots key folds
+    // into scopePaths at Settings::Load).
+    for (auto& extra : Scope::ExtraPaths()) {
+        if (fs::is_directory(extra, ec)) roots.push_back(extra);
     }
-    flush(cur);
     return roots;
 }
 

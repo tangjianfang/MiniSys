@@ -83,3 +83,40 @@ FindWindowW 需 CharSet.Unicode,主窗口句柄以进程 MainWindowHandle 为准
 - UI 层测试零的突破：Presenters 无头直测（NULL HWND），99 → 115 用例，Debug+Release 全绿。
 - 用户数据清理（已备份）：49+1 行测试记录、tdot.、隔离区根归零。
 - 详见 docs/REVIEW_2026-10-29-r7.md。
+
+## Round 3 — 2026-11-13(v2.25):切换永久删除 + 设置菜单
+
+**触发**:用户 review 请求(docs/REVIEW_2026-11-13-irreversible-delete.md)——
+执行推荐可删内容时直接永久删除并清空回收站,不做任何暂存;但删除前必须
+保证风险提示与"评估可删=安全"成立。随后追加:做一个系统级设置菜单,
+所有操作可从中选择范围(按检测到的磁盘勾选,默认全盘)。
+
+### 安全缺口修复(先于策略切换合入,对旧隔离模式同样是修复)
+
+| # | 缺口 | 修复 |
+|---|---|---|
+| F1 | 重复文件组可被整组勾选删除(全选/反选可达),同哈希唯一副本消失 | PlanBuilder::HeldBackDupMembers:整组选中时自动扣留最新一份;确认框显示"重复文件保护"行 |
+| F2 | Maven/NuGet/Gradle/Cargo 仓库 Safe+预选,但含 mvn install 本地私有构件 | 降为 Cautious + 不预选(内置表与 rules.json 同步);npm/pip 保持 Safe |
+| F3 | %TEMP%/%SystemRoot%\Temp 整目录项 + age=0:误删正在解压的安装器;目录本体消失 | 改 Children + minAgeDays=1(只列 ≥1 天的子项,根目录永不出现在清单) |
+| F4 | Safe 项跳过 mtime 复验(05-T-B5),目录内容扫描后变更也照删 | GuardRails::Validate 增加 irreversible 参数,永久删除路径恢复 mtime 检查,变化即跳过并提示重扫 |
+
+### 永久删除切换(REVIEW §2)
+
+- 新增 PermanentDeleteOp(\\?\ 前缀枚举删除,复用 RemoveAllLongPath:毒名/只读/
+  长路径/不跟随 junction 均已实证);执行前复查存在/reparse/保护路径(r7-B5 同款)
+- RunPlan 非 Apps 页从 QuarantineOp → PermanentDeleteOp,freedBytes 直接记账
+- 旧隔离兼容:QUARANTINE 记录仍可撤销,「清空隔离区」保留为 legacy 入口(F10)
+- 回收站保持独立行/独立确认,文案明示"含您手动删除放入的文件"(F7)
+- OpType::PermanentDelete 进历史标签(不可逆),撤销预检归入 notReversible
+
+### 设置菜单(v2.25 用户需求)
+
+- core/Scope:全局扫描范围(默认全部固定磁盘);Settings 增加 scopeDrives/
+  scopePaths(旧 devCacheRoots/largeFilesDrives 自动迁移合并)
+- ui/SettingsDialog:按检测到的固定磁盘生成勾选框(默认全选)+ 额外文件夹/
+  文件列表 + 六个操作直达按钮;设置按钮位于"关于"左侧,命令面板同步入口
+- 接线:文件搜索索引/大文件/文件夹分析/开发缓存/搜索命中过滤全部走 Scope;
+  大文件页磁盘编辑框移除;范围外磁盘的既有索引启动/改范围时失效
+- 测试:PermanentDeleteOpTests(7)/ScopeTests(4)/PlanBuilder 重复组(3)/
+  GuardRails irreversible(1)/JunkRules 降级断言(1);测试 main 增加
+  OperationLog 默认重定向(r7 测试草案 #9)。131 项全部通过。

@@ -1,4 +1,5 @@
 ﻿#include "core/LargeFileScanner.h"
+#include "core/Scope.h"
 #include "util/FastWalk.h"
 #include "util/PathUtils.h"
 #include "util/StringUtils.h"
@@ -62,12 +63,24 @@ std::vector<fs::path> DefaultExcludes() {
 
 std::vector<fs::path> DefaultRoots() {
     // v2.14 (round-4 08 / H3): 磁盘瘦身助手 — ALL fixed drives by default.
-    // (v2's system-drive-only rule, R-006, guarded against OVERLAPPING
-    // roots double-counting the profile; distinct per-drive roots don't
-    // overlap, and cross-drive duplicates are exactly what the tool should
-    // surface now.)
+    // v2.25: "all" = the 设置 scope (default: every fixed drive), plus the
+    // user's extra folders/files (skip ones already inside a selected
+    // drive root — the walk covers them anyway).
     std::vector<fs::path> roots;
-    for (const auto& d : EnumerateDrives()) roots.push_back(fs::path(d));
+    for (const auto& d : Scope::Drives()) roots.push_back(fs::path(d));
+    for (auto& extra : Scope::ExtraPaths()) {
+        bool covered = false;
+        for (const auto& r : roots) {
+            auto rw = r.wstring();
+            auto ew = extra.wstring();
+            if (ew.size() > rw.size() &&
+                _wcsicmp(ew.substr(0, rw.size()).c_str(), rw.c_str()) == 0) {
+                covered = true;
+                break;
+            }
+        }
+        if (!covered) roots.push_back(extra);
+    }
     if (roots.empty()) roots.push_back(fs::path(SystemDriveRoot()));
     return roots;
 }

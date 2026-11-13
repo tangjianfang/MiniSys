@@ -7,6 +7,7 @@
 #include "core/JunkRules.h"
 #include "core/OperationLog.h"
 #include "core/PlanBuilder.h"
+#include "core/Scope.h"
 #include "core/SessionService.h"
 #include "core/VolumeIndex.h"
 #include "ui/CommandPalette.h"
@@ -14,6 +15,7 @@
 #include "ui/Dialogs.h"
 #include "ui/Icons.h"
 #include "ui/Layout.h"
+#include "ui/SettingsDialog.h"
 
 #include "platform/Privilege.h"
 #include "util/PathUtils.h"
@@ -26,6 +28,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <commdlg.h>
+#include <set>
 #include <vector>
 #include <algorithm>
 
@@ -756,6 +759,7 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 case IDC_BTN_OPENLOC: OnOpenLocation(); break;
                 case IDC_BTN_EMPTY_Q: OnEmptyQuarantine(); break;
                 case IDC_BTN_CHOOSE_TARGET: OnChooseTarget(); break;
+                case IDC_BTN_SETTINGS: OnSettings(); break;
                 case IDC_BTN_ABOUT:
                     OnAbout();
                     break;
@@ -1038,8 +1042,9 @@ void MainWindow::OnCreate() {
     presenters_[static_cast<size_t>(TabId::History)]     = std::make_unique<HistoryPresenter>(h_, svc);
 
     // ---- classic stock icons on the action buttons ----
-    // REVIEW P2 (07-X13): the exec button deliberately has NO icon — the
-    // operation is "move to quarantine", not delete; SIID_DELETE misled.
+    // REVIEW P2 (07-X13): the exec button deliberately has NO icon — it is
+    // owner-drawn as the window's single accent (v2.21); the destructive
+    // weight is carried by the confirm dialog instead.
     using icons::SetStockButtonIcon;
     SetStockButtonIcon(h_.scan,      SIID_FIND);         // 扫描 = 放大镜
     SetStockButtonIcon(h_.undo,      SIID_FOLDERBACK);   // 撤销 = 回退箭头
@@ -1271,9 +1276,9 @@ void MainWindow::OnCommandPalette() {
         }
     });
     add(L"预览执行 — 安全闸检查", [this] { OnPreviewExecution(); });
-    add(L"清空隔离区…", [this] { OnEmptyQuarantine(); });
+    add(L"设置 — 扫描范围与操作直达…", [this] { OnSettings(); });
+    add(L"清空隔离区（旧数据）…", [this] { OnEmptyQuarantine(); });
     add(L"关于 MiniSys", [this] { OnAbout(); });
-    add(L"设置开发缓存扫描根…", [this] { OnDevCacheRoots(); });
     add(L"信任并签名旧记录…", [this] {
         // v2.14 (T-A1): upgrade path — legacy unsigned records are undo-
         // blocked by default; the admin explicitly adopts the ones whose
@@ -1324,198 +1329,50 @@ void MainWindow::OnCommandPalette() {
     palette::Show(hwnd_, cmds);
 }
 
-// v2.12: editor for the dev-build-cache scan roots (settings.json
-// "devCacheRoots" had no UI entry — hand-editing JSON is not a workflow).
-// Minimal modal dialog: multiline edit (one absolute path per line) +
-// browse + OK/Cancel. Auto-detected conventional roots always run in
-// addition to these.
-namespace {
-struct RootsDlgState {
-    std::wstring joined;   // ';'-separated result
-    bool ok = false;
-};
+// v2.25 (user request): 设置 — the one menu that owns WHAT the app operates
+// on (fixed-drive checkboxes generated from the drives actually present,
+// default all checked; optional extra folders/files) and offers direct
+// access to every operation page. Replaces both the old LargeFiles-only
+// drive edit and the v2.12 dev-cache roots editor (whose paths folded into
+// the global scope at Settings::Load).
+void MainWindow::OnSettings() {
+    auto res = settings_dlg::Show(hwnd_, hInst_,
+                                  settings_.scopeDrives, settings_.scopePaths);
+    if (!res.ok) return;
 
-LRESULT CALLBACK RootsDlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    switch (m) {
-        case WM_COMMAND:
-            switch (LOWORD(w)) {
-                case IDOK: {
-                    // R-1 (round-4 04): the EDIT's control id used to be 1
-                    // (== IDOK) and EN_CHANGE arrived here unchecked — the
-                    // dialog destroyed itself on the first keystroke and the
-                    // un-flushed text then WIPED the stored roots. Edit now
-                    // has id 1001; only real button clicks count.
-                    if (HIWORD(w) != BN_CLICKED) break;
-                    auto* st = reinterpret_cast<RootsDlgState*>(
-                        GetWindowLongPtrW(h, GWLP_USERDATA));
-                    HWND edit = GetDlgItem(h, 1001);
-                    int len = GetWindowTextLengthW(edit);
-                    std::wstring text(static_cast<size_t>(len) + 1, L'\0');
-                    GetWindowTextW(edit, text.data(), len + 1);
-                    text.resize(len);
-                    std::wstring joined, cur;
-                    auto flush = [&] {
-                        if (!cur.empty()) {
-                            if (!joined.empty()) joined += L';';
-                            joined += cur;
-                        }
-                        cur.clear();
-                    };
-                    for (wchar_t ch : text) {
-                        if (ch == L'\n') flush();
-                        else if (ch != L'\r') cur += ch;
-                    }
-                    flush();
-                    st->joined = std::move(joined);
-                    st->ok = true;
-                    DestroyWindow(h);
-                    return 0;
-                }
-                case IDCANCEL:
-                    DestroyWindow(h);
-                    return 0;
-                case 100: {   // 浏览添加…（100：IDCANCEL 宏恰好等于 2）
-                    BROWSEINFOW bi{};
-                    bi.hwndOwner = h;
-                    bi.lpszTitle = L"选择一个代码根目录（如 D:\\projects）";
-                    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-                    LPITEMIDLIST pidl = SHBrowseForFolderW(&bi);
-                    if (pidl) {
-                        wchar_t buf[MAX_PATH]{};
-                        if (SHGetPathFromIDListW(pidl, buf) && buf[0]) {
-                            // R-2 (review r6-04/06/07, triple-confirmed):
-                            // this was GetDlgItem(h, 1) — the IDOK button,
-                            // not the edit (id 1001 since round-4 R-1) —
-                            // so "浏览添加…" appended to the WRONG window
-                            // and silently did nothing.
-                            HWND edit = GetDlgItem(h, 1001);
-                            int len = GetWindowTextLengthW(edit);
-                            if (len > 0) {
-                                SendMessageW(edit, EM_SETSEL, len, len);
-                                SendMessageW(edit, EM_REPLACESEL, TRUE,
-                                             reinterpret_cast<LPARAM>(L"\r\n"));
-                            }
-                            SendMessageW(edit, EM_REPLACESEL, TRUE,
-                                         reinterpret_cast<LPARAM>(buf));
-                        }
-                        CoTaskMemFree(pidl);
-                    }
-                    return 0;
-                }
-            }
-            break;
-    }
-    return DefWindowProcW(h, m, w, l);
-}
-} // namespace
-
-void MainWindow::OnDevCacheRoots() {
-    constexpr wchar_t kClass[] = L"MiniSysRootsDlg";
-    static bool registered = false;
-    if (!registered) {
-        WNDCLASSW wc{};
-        wc.lpfnWndProc = &RootsDlgProc;
-        wc.hInstance = hInst_;
-        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-        wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
-        wc.lpszClassName = kClass;
-        RegisterClassW(&wc);
-        registered = true;
-    }
-
-    RECT or_{};
-    GetWindowRect(hwnd_, &or_);
-    const int W = UiScale(hwnd_, 520), H = UiScale(hwnd_, 300);
-    RootsDlgState st;
-    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME, kClass,
-        L"开发构建缓存的额外扫描根目录",
-        WS_POPUPWINDOW | WS_CAPTION,
-        or_.left + ((or_.right - or_.left) - W) / 2,
-        or_.top + ((or_.bottom - or_.top) - H) / 3,
-        W, H, hwnd_, nullptr, hInst_, nullptr);
-    SetWindowLongPtrW(dlg, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&st));
-    HFONT font = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-    auto mk = [&](const wchar_t* cls, const wchar_t* text, DWORD style,
-                  int x, int y, int w, int h, int id) {
-        HWND c = CreateWindowExW(
-            wcscmp(cls, L"EDIT") == 0 ? WS_EX_CLIENTEDGE : 0, cls,
-            text, style, x, y, w, h, dlg,
-            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), hInst_, nullptr);
-        SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
-        return c;
-    };
-    mk(L"STATIC", L"每行一个绝对路径（惯例目录 src/code/dev 等自动探测之外的额外根）：",
-       WS_CHILD | WS_VISIBLE, UiScale(hwnd_, 10), UiScale(hwnd_, 10),
-       W - UiScale(hwnd_, 30), UiScale(hwnd_, 18), 0);
-    std::wstring lines;
-    for (wchar_t ch : settings_.devCacheRoots) {
-        lines += (ch == L';') ? L'\n' : ch;
-    }
-    HWND edit = mk(L"EDIT", lines.c_str(),
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL |
-            WS_VSCROLL,
-        UiScale(hwnd_, 10), UiScale(hwnd_, 32), W - UiScale(hwnd_, 30),
-        H - UiScale(hwnd_, 100), 1001);
-    mk(L"BUTTON", L"浏览添加…",
-       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-       UiScale(hwnd_, 10), H - UiScale(hwnd_, 60), UiScale(hwnd_, 110),
-       UiScale(hwnd_, 26), 100);
-    mk(L"BUTTON", L"确定",
-       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-       W - UiScale(hwnd_, 195), H - UiScale(hwnd_, 60), UiScale(hwnd_, 88),
-       UiScale(hwnd_, 26), IDOK);
-    mk(L"BUTTON", L"取消",
-       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-       W - UiScale(hwnd_, 100), H - UiScale(hwnd_, 60), UiScale(hwnd_, 90),
-       UiScale(hwnd_, 26), IDCANCEL);
-
-    EnableWindow(hwnd_, FALSE);   // modal
-    ShowWindow(dlg, SW_SHOW);
-    SetFocus(edit);
-
-    MSG msg;
-    BOOL got = 0;
-    while (IsWindow(dlg) && (got = GetMessageW(&msg, nullptr, 0, 0)) > 0) {
-        if (!IsDialogMessageW(dlg, &msg)) {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-    }
-    // R-1 (review r6-04, P1): a WM_QUIT arriving while this hand-rolled
-    // pump runs (e.g. -takeover closing the app mid-dialog) was consumed
-    // here and never re-posted — the process zombied on with its main
-    // window gone. Forward it so the outer loop exits too.
-    if (got == 0) PostQuitMessage(static_cast<int>(msg.wParam));
-    EnableWindow(hwnd_, TRUE);
-    SetActiveWindow(hwnd_);
-
-    if (!st.ok) return;
-    // Validate: keep absolute existing directories only.
-    std::wstring kept;
-    std::wstring cur;
-    std::error_code ec;
-    size_t dropped = 0;
-    auto flush = [&] {
-        if (cur.empty()) return;
-        if (cur.size() >= 3 && cur[1] == L':' && cur[2] == L'\\' &&
-            std::filesystem::is_directory(std::filesystem::path(cur), ec)) {
-            if (!kept.empty()) kept += L';';
-            kept += cur;
-        } else {
-            ++dropped;
-        }
-        cur.clear();
-    };
-    for (wchar_t ch : st.joined) {
-        if (ch == L';') flush();
-        else cur += ch;
-    }
-    flush();
-    settings_.devCacheRoots = kept;
+    bool drivesChanged = (settings_.scopeDrives != res.drives);
+    settings_.scopeDrives = res.drives;
+    settings_.scopePaths = res.paths;
     SaveSettings();
-    ShowHint(dropped
-        ? FormatW(L"✓ 已保存开发缓存扫描根（忽略了 %zu 个无效/不存在的路径）。", dropped)
-        : L"✓ 已保存开发缓存扫描根，下次垃圾清理扫描生效。");
+
+    // A narrowed scope must not leave a stale search index for the dropped
+    // drives answering queries (Scope::DriveSelected also filters hits, this
+    // is the second layer).
+    if (drivesChanged) {
+        for (const auto& root : EnumerateDrives()) {
+            if (root.empty()) continue;
+            wchar_t l = ::towupper(root[0]);
+            if (!Scope::DriveSelected(l)) {
+                VolumeIndex::For(l).Invalidate();
+            }
+        }
+    }
+
+    std::wstring note = L"✓ 已保存扫描范围: " + Scope::Describe();
+    if (res.droppedPaths > 0) {
+        note += FormatW(L"（忽略了 %zu 个无效/不存在的路径）", res.droppedPaths);
+    }
+    note += drivesChanged
+        ? L"。范围变化后请重新扫描/重建索引。"
+        : L"。";
+    ShowHint(note);
+
+    if (res.switchTab >= 0 && res.switchTab < static_cast<int>(TabId::Count)) {
+        TabCtrl_SetCurSel(h_.tab, res.switchTab);
+        OnTabChanged();
+    } else {
+        OnTabChanged();   // refresh the scope-aware tab descriptions
+    }
 }
 std::wstring MainWindow::ComposeScanTimeLine() const {
     auto& svc = SessionService::Instance();
@@ -1605,7 +1462,7 @@ void MainWindow::OnTabChanged() {
         ShowWindow(h, isSearch ? SW_SHOW : SW_HIDE);
     }
     for (HWND h : { h_.lblMinSize, h_.editMinSize, h_.lblMinSizeUnit,
-                    h_.lblFileType, h_.editFileType, h_.lblDrives, h_.editDrives }) {
+                    h_.lblFileType, h_.editFileType }) {
         ShowWindow(h, isLargeFiles ? SW_SHOW : SW_HIDE);
     }
 
@@ -1625,38 +1482,48 @@ void MainWindow::OnTabChanged() {
 
     // REVIEW-UI P1 (L-3): remember the static per-tab description so
     // OnScanDone can compose dashboard + notices + description in order.
+    // v2.25: permanent-delete wording everywhere + scope-aware lines
+    // (Scope::Describe(), from the 设置 dialog).
     switch (t) {
         case TabId::Junk:
             tabInfoText_ =
-                L"扫描系统/浏览器/开发缓存等可清理项；勾选后执行将移入隔离区，可在“操作历史”一键还原；点列标题排序。\n"
+                L"扫描系统/浏览器/开发缓存等可清理项；勾选后执行将直接永久删除（不进回收站、不进隔离区），空间立即释放；点列标题排序。\n"
                 L"· 含程序员构建缓存（bin/obj/.vs/ipch/x64 等，仅限项目目录内；24 小时内编译过的跳过）。\n"
-                L"⚠ 危险项（清空回收站、WinSxS 等）默认不勾选；“清空隔离区”后才真正释放空间。";
+                L"⚠ 危险项（清空回收站、WinSxS 等）默认不勾选；执行前会逐项复验文件是否已变化，变化即跳过。";
             break;
-        case TabId::Search:
+        case TabId::Search: {
             tabInfoText_ =
-                L"输入即搜（多词为“并且”，支持 * ? 通配符，Enter 立即刷新）；双击定位文件，勾选后可移入隔离区；点列标题排序。\n"
-                L"· 点“快速筛选”一键过滤：.pdb / .obj / Debug 文件夹等；手动过滤词：folder: / file: / ext:cpp;h。\n"
-                L"ℹ 范围：所有固定磁盘的文件索引；上次的搜索词与结果会原样恢复；系统空闲时自动增量维护。";
+                L"输入即搜（多词为“并且”，支持 * ? 通配符，Enter 立即刷新）；双击定位文件，勾选后可永久删除；点列标题排序。\n"
+                L"· 点“快速筛选”一键过滤：.pdb / .obj / Debug 文件夹等；手动过滤词：folder: / file: / ext:cpp;h。\n";
+            tabInfoText_ += L"ℹ 范围：" + Scope::Describe() +
+                L"的文件索引（可在“设置”中调整）；上次的搜索词与结果会原样恢复；系统空闲时自动增量维护。";
             break;
-        case TabId::LargeFiles:
+        }
+        case TabId::LargeFiles: {
             tabInfoText_ =
-                L"按最小大小、文件类型（.ext;..）与磁盘过滤查找大文件与重复文件（默认全部固定磁盘）；点列标题排序。\n"
-                L"⚠ 重复文件默认保留最新一份、预选其余副本；执行前会复验文件是否已变化。";
+                L"按最小大小与文件类型（.ext;..）查找大文件与重复文件；点列标题排序。\n";
+            tabInfoText_ += L"ℹ 范围：" + Scope::Describe() +
+                L"（可在“设置”中调整，还可添加指定文件夹/文件）。\n"
+                L"⚠ 重复文件默认保留最新一份、预选其余副本；执行将永久删除（整组同哈希副本会自动保留最新一份）；执行前逐项复验。";
             break;
+        }
         case TabId::Apps:
             tabInfoText_ =
                 L"扫描 C 盘已安装应用；先点“选择迁移目标盘…”，勾选后执行迁移，原位置以 Junction 保持可用。\n"
                 L"⚠ 迁移前自动检查目标空间与文件占用；UWP/商店应用不支持迁移，已自动排除。";
             break;
-        case TabId::FolderTree:
+        case TabId::FolderTree: {
             tabInfoText_ =
-                L"按磁盘显示顶层文件夹及其大小，快速定位空间大户。\n"
-                L"⚠ 右键文件夹可移入隔离区（可撤销），系统目录受保护名单拦截。";
+                L"按磁盘显示顶层文件夹及其大小，快速定位空间大户。\n";
+            tabInfoText_ += L"ℹ 范围：" + Scope::Describe() +
+                L"（可在“设置”中调整）。\n"
+                L"⚠ 右键文件夹可永久删除（不可撤销），系统目录受保护名单拦截。";
             break;
+        }
         case TabId::History:
             tabInfoText_ =
-                L"操作历史：迁移与隔离区操作可一键撤销；“清空隔离区”将永久删除并释放空间。\n"
-                L"⚠ 撤销时若原路径已被占用，文件将还原为 *.restored。";
+                L"操作历史：应用迁移与旧版隔离记录可一键撤销；v2.25 起的清理为永久删除，不可撤销。\n"
+                L"⚠ 旧“隔离区”（各盘 MiniSys.Quarantine）可在本页清空以释放空间；撤销时若原路径已被占用，文件将还原为 *.restored。";
             break;
         default: tabInfoText_.clear(); break;
     }
@@ -1822,7 +1689,7 @@ void MainWindow::UpdateSearchStatus() {
         // page's usage hints — compose them (the owner-drawn strip gives
         // line 1 the summary styling).
         ShowHint(FormatW(L"匹配 %s 项（索引共 %s 项，最多显示前 1,000）。\n"
-                         L"双击定位文件；勾选后可移入隔离区（可还原）。",
+                         L"双击定位文件；勾选后可永久删除（不可还原）。",
                          FormatCount(shown).c_str(),
                          FormatCount(total).c_str()));
     }
@@ -1891,7 +1758,7 @@ void MainWindow::OnScanDone() {
             }
             if (!items.empty()) {
                 composed += FormatW(
-                    L"可释放：安全 %llu 项 / %s，谨慎 %llu 项 / %s（勾选后执行，进入隔离区）\n",
+                    L"可释放：安全 %llu 项 / %s，谨慎 %llu 项 / %s（勾选后执行，直接永久删除释放空间）\n",
                     safe, FormatSize(safeB).c_str(),
                     cautious, FormatSize(cautiousB).c_str());
             }
@@ -2122,6 +1989,19 @@ void MainWindow::OnExecute() {
         return;
     }
 
+    // v2.25 (REVIEW-2026-11-13 F1): a duplicate group selected to the last
+    // copy is cut back to keep its newest member — the user must see that
+    // BEFORE confirming, not in a post-hoc skip line.
+    auto heldBack = PlanBuilder::HeldBackDupMembers(items, selected);
+    if (!heldBack.empty()) {
+        std::set<size_t> hold(heldBack.begin(), heldBack.end());
+        std::vector<size_t> reduced;
+        for (auto idx : selected) {
+            if (!hold.count(idx)) reduced.push_back(idx);
+        }
+        selected.swap(reduced);
+    }
+
     // REVIEW P0-6 (08-F1): risk-grouped summary instead of "N 项 + 总大小".
     struct Group { size_t count = 0; unsigned long long bytes = 0; };
     Group gSafe, gCautious, gDelegate;
@@ -2152,23 +2032,30 @@ void MainWindow::OnExecute() {
                        FormatSize(bytes).c_str(), consequence);
     };
     if (gSafe.count) groups += line(L"🛡 安全", gSafe.count, gSafe.bytes,
-                                    L"缓存类，移入隔离区可随时还原");
+                                    L"缓存类，删除后程序自动重建");
     // REVIEW-UI P1 (L-7): search results are arbitrary files — the
     // "cautious cache" wording was nonsense for a personal document.
     if (gCautious.count) {
         if (t == TabId::Search) {
             groups += line(L"ℹ 普通文件/文件夹", gCautious.count, gCautious.bytes,
-                           L"将整体移入隔离区（原路径消失，相关快捷方式可能失效），可随时还原");
+                           L"将永久删除（原路径消失，相关快捷方式可能失效），不可还原");
         } else {
             groups += line(L"ℹ 谨慎", gCautious.count, gCautious.bytes,
-                           L"清理后系统/程序需重新下载或重建");
+                           L"永久删除后系统/程序需重新下载或重建");
         }
     }
     if (gDelegate.count) groups += line(L"⚠ 系统组件", gDelegate.count, gDelegate.bytes,
                                         L"通过系统命令处理，不可自动撤销");
-    if (hasRecycleBin) groups += L"⚠ 清空回收站 — 不可逆\n";
+    if (hasRecycleBin) {
+        groups += L"⚠ 清空回收站 — 不可逆（包括您手动删除放入的文件）\n";
+    }
     if (infoOnly) {
         groups += FormatW(L"⊘ 仅提示 %zu 项 — 不可执行，已自动排除\n", infoOnly);
+    }
+    if (!heldBack.empty()) {
+        groups += FormatW(
+            L"🛡 重复文件保护：%zu 个重复组已自动保留最新一份（同组其余副本按上述处理）\n",
+            heldBack.size());
     }
     if (!dangerousNames.empty()) {
         groups += L"\n涉及: " + dangerousNames + L"\n";
@@ -2196,7 +2083,8 @@ void MainWindow::OnExecute() {
         selected.size(), FormatSize(totalSize).c_str(), groups.c_str(),
         t == TabId::Apps
             ? L"迁移后原位置以 Junction 保持可用，可在“操作历史”中撤销。"
-            : L"隔离区文件可在“操作历史”中一键还原；“清空隔离区”后才真正释放空间。");
+            : L"⚠ 选中文件/文件夹将被直接永久删除（不进回收站、不进隔离区），"
+              L"删除后无法还原；执行前会逐项复验，已变化的项自动跳过。");
 
     bool createRestorePoint = false;
     // REVIEW P0-6 (07-X5): destructive confirmations default to CANCEL —
@@ -2231,12 +2119,14 @@ void MainWindow::OnExecute() {
         createRestorePoint = (verified == TRUE);
     } else {
         // REVIEW-UI P2 (L-9): unified TaskDialog confirm (default CANCEL).
+        // v2.25: every non-Apps execution is irreversible — always the
+        // warning icon.
         confirm += L"\n确定继续？";
-        if (!dialogs::ConfirmTask(hwnd_, L"确认操作",
-                FormatW(L"将处理 %zu 项，合计 %s", selected.size(),
+        if (!dialogs::ConfirmTask(hwnd_, L"确认永久删除",
+                FormatW(L"将永久删除 %zu 项，合计 %s", selected.size(),
                         FormatSize(totalSize).c_str()),
                 confirm,
-                (gDelegate.count || hasRecycleBin))) {
+                /*warning=*/true, L"永久删除（不可恢复）")) {
             return;
         }
     }
@@ -2265,13 +2155,15 @@ void MainWindow::OnPlanDone() {
     const auto& rpt = svc.LastReport();
 
     // Success feedback is non-modal: one line in the info label.
+    // v2.25: execution is permanent deletion — report released space only.
     std::wstring line;
-    if (rpt.quarantinedBytes > 0) {
-        line += FormatW(L"已隔离 %s（可还原）", FormatSize(rpt.quarantinedBytes).c_str());
+    if (rpt.quarantinedBytes > 0) {   // legacy empty-quarantine reports only
+        line += FormatW(L"已隔离 %s", FormatSize(rpt.quarantinedBytes).c_str());
     }
     if (rpt.freedBytes > 0) {
         if (!line.empty()) line += L"，";
-        line += FormatW(L"已释放 %s", FormatSize(rpt.freedBytes).c_str());
+        line += FormatW(L"已释放 %s（永久删除）",
+                        FormatSize(rpt.freedBytes).c_str());
     }
     std::wstring info = FormatW(L"✓ 完成: 成功 %d · 跳过 %d · 失败 %d",
                                 rpt.succeeded, rpt.skipped, rpt.failed);
@@ -2280,8 +2172,8 @@ void MainWindow::OnPlanDone() {
     // alone leaves the user wondering what to do about the 1.
     if (rpt.failed > 0) {
         info += L"\n→ 失败项已保留勾选：关闭占用它的程序后可直接再次执行；详情见下方弹窗。";
-    } else if (rpt.quarantinedBytes > 0) {
-        info += L"\n→ 可在「操作历史」一键还原；“清空隔离区”后才真正释放空间。";
+    } else if (rpt.skipped > 0) {
+        info += L"\n→ 跳过项详情见下方弹窗（多为扫描后已变化/受保护的项）。";
     }
     ShowHint(info);
 
@@ -2290,11 +2182,12 @@ void MainWindow::OnPlanDone() {
     if (rpt.failed > 0 || rpt.skipped > 0) {
         std::wstring lines;
         if (rpt.quarantinedBytes > 0) {
-            lines += FormatW(L"已隔离 %s（可还原；清空隔离区后释放）\n",
+            lines += FormatW(L"已隔离 %s\n",
                              FormatSize(rpt.quarantinedBytes).c_str());
         }
         if (rpt.freedBytes > 0) {
-            lines += FormatW(L"已释放 %s\n", FormatSize(rpt.freedBytes).c_str());
+            lines += FormatW(L"已永久删除并释放 %s\n",
+                             FormatSize(rpt.freedBytes).c_str());
         }
         auto summary = FormatW(L"完成: 成功 %d, 跳过 %d, 失败 %d。\n%s%s",
                                rpt.succeeded, rpt.skipped, rpt.failed,
@@ -2339,22 +2232,26 @@ void MainWindow::OnAbout() {
     // REVIEW-UI P2 (L-18): version + the search tab finally documented.
     tc.pszMainInstruction = L"MiniSys — 磁盘瘦身助手  " MINISYS_VERSION_TITLE;
     tc.pszContent =
-        L"安全、可逆的磁盘清理与迁移工具（所有固定磁盘）。所有文件操作先经安全闸复验，"
-        L"默认移入隔离区、可一键还原。\n"
+        L"磁盘清理与迁移工具（所有固定磁盘）。所有文件操作先经安全闸复验；"
+        L"v2.25 起清理为直接永久删除——不进回收站、不做隔离暂存，空间立即释放。\n"
         L"\n【使用说明】\n"
-        L"· Ctrl+K 命令面板：所有操作零层级直达。垃圾清理：勾选执行，项目移入隔离区（可还原）。"
+        L"· 设置…（右上角）：选择要操作的磁盘（按检测到的固定磁盘勾选，默认全选）、"
+        L"添加指定文件夹/文件，并可直达各操作页面。\n"
+        L"· Ctrl+K 命令面板：所有操作零层级直达。垃圾清理：勾选执行，直接永久删除。"
         L"含程序员构建缓存（bin/obj/.vs 等）。\n"
-        L"· 文件搜索：输入即搜全盘（参考 Everything）；“快速筛选”一键列出 .pdb/.obj/Debug 文件夹"
+        L"· 文件搜索：输入即搜（参考 Everything）；“快速筛选”一键列出 .pdb/.obj/Debug 文件夹"
         L"等；双击定位文件；索引缓存加速启动并自动增量更新。\n"
-        L"· 大文件/去重：按大小、类型、磁盘过滤；重复文件保留最新一份，预选其余副本。\n"
+        L"· 大文件/去重：按大小、类型过滤；重复文件保留最新一份，预选其余副本"
+        L"（整组全选时自动保留最新一份）。\n"
         L"· 应用迁移：先选目标盘再执行；原位置以 Junction 保持路径可用，历史页可撤销。\n"
-        L"· 文件夹分析：右键顶层文件夹可移入隔离区。\n"
+        L"· 文件夹分析：右键顶层文件夹可永久删除。\n"
         L"· 扫描结果会跨会话缓存并显示“上次扫描”时间；系统空闲时自动刷新过期结果"
-        L"（执行前仍会逐项复验）。\n"
+        L"（执行前仍会逐项复验，已变化的项自动跳过）。\n"
         L"\n【注意事项】\n"
-        L"· 系统目录（Windows、WinSxS、System32 等）一律拒绝操作。\n"
+        L"· 删除不可还原：确认框会列出项目清单，默认“取消”；请确认后再执行。\n"
+        L"· 系统目录（Windows、WinSxS、System32、盘根系统文件等）一律拒绝操作。\n"
         L"· 组件存储/休眠文件通过系统命令（DISM / powercfg）处理，耗时数分钟属正常。\n"
-        L"· 隔离区位于各盘根目录 MiniSys.Quarantine，清空即永久删除。\n"
+        L"· 旧版本隔离区位于各盘根目录 MiniSys.Quarantine，可在“操作历史”页清空以释放空间。\n"
         L"· 迁移杀毒软件等敏感应用前，建议先创建系统还原点。";
     tc.dwCommonButtons = TDCBF_OK_BUTTON;
     tc.nDefaultButton = IDOK;
@@ -2391,8 +2288,23 @@ void MainWindow::LoadSettings() {
     Button_SetCheck(h_.advancedChk, useSymlink_ ? BST_CHECKED : BST_UNCHECKED);
     SetWindowTextW(h_.editMinSize, std::to_wstring(settings_.largeFilesMinMB).c_str());
     SetWindowTextW(h_.editFileType, settings_.largeFilesExtFilter.c_str());
-    SetWindowTextW(h_.editDrives, settings_.largeFilesDrives.c_str());
+    // v2.25: the drive scope no longer has a per-tab edit — it lives in the
+    // 设置 dialog (settings_.scopeDrives / scopePaths, via core/Scope.h).
     GuardRails::SetUserExclusions(settings_.exclusions);
+    // v2.25: indexes for drives outside the scope never answer searches.
+    {
+        std::wstring sel = ToLower(settings_.scopeDrives.empty()
+                                       ? settings_.largeFilesDrives
+                                       : settings_.scopeDrives);
+        if (!sel.empty()) {
+            for (const auto& root : EnumerateDrives()) {
+                if (root.empty()) continue;
+                if (sel.find(::towlower(root[0])) == std::wstring::npos) {
+                    VolumeIndex::For(::towupper(root[0])).Invalidate();
+                }
+            }
+        }
+    }
     // v2.9: session restore — search box, match-path toggle, active tab.
     // The cached result list (incl. the last search) is loaded separately
     // in OnCreate; together the app reopens exactly where it was left.
@@ -2412,8 +2324,6 @@ void MainWindow::SaveSettings() {
     if (int mb = _wtoi(buf); mb > 0) settings_.largeFilesMinMB = mb;
     GetWindowTextW(h_.editFileType, buf, 512);
     settings_.largeFilesExtFilter = buf;
-    GetWindowTextW(h_.editDrives, buf, 128);
-    settings_.largeFilesDrives = buf;
     // v2.9: session-restore fields.
     GetWindowTextW(h_.editSearch, buf, 512);
     settings_.lastSearchQuery = buf;

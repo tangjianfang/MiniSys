@@ -18,6 +18,9 @@ namespace {
 std::vector<JunkRule> BuiltinRules() {
     // Mirrors rules.json (fallback when the external file is missing/broken).
     // Keep in sync with MiniSys/rules.json.
+    // v2.25: "quarantine" as a strategy NAME is legacy — since the
+    // REVIEW-2026-11-13 switch, quarantine-strategy items execute as
+    // PERMANENT deletes (SessionService::RunPlan → PermanentDeleteOp).
     auto R = [](std::wstring id, std::wstring cat, std::wstring title,
                 std::wstring path, RuleMode mode, std::wstring pattern,
                 RiskLevel risk, int ageDays, CleanStrategy strat,
@@ -34,11 +37,16 @@ std::vector<JunkRule> BuiltinRules() {
     };
     using RL = RiskLevel; using CS = CleanStrategy; using RM = RuleMode;
     return {
-        // ---- Safe: quarantine, pre-checked ----
+        // ---- Safe: pre-checked ----
+        // v2.25 (REVIEW-2026-11-13 F3): the Temp folders switched to Children
+        // + minAgeDays=1 — the folder ITSELF is never removed (apps that
+        // don't recreate %TEMP% would break), only direct children older
+        // than a day are listed, and an in-progress installer's fresh
+        // extraction is out of scope by construction.
         R(L"user-temp",  L"System Temp", L"用户临时文件夹", L"%TEMP%",
-          RM::Subtree, L"", RL::Safe, 0, CS::Quarantine, true),
+          RM::Children, L"", RL::Safe, 1, CS::Quarantine, true),
         R(L"windows-temp", L"System Temp", L"Windows 临时文件夹", L"%SystemRoot%\\Temp",
-          RM::Subtree, L"", RL::Safe, 0, CS::Quarantine, true),
+          RM::Children, L"", RL::Safe, 1, CS::Quarantine, true),
         R(L"thumbnails", L"Explorer", L"缩略图缓存", L"%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer",
           RM::Children, L"thumbcache_*.db", RL::Safe, 0, CS::Quarantine, true),
         R(L"d3dscache", L"Explorer", L"D3D 着色器缓存", L"%LOCALAPPDATA%\\D3DSCache",
@@ -60,14 +68,20 @@ std::vector<JunkRule> BuiltinRules() {
           RM::Subtree, L"", RL::Safe, 30, CS::Quarantine, true),
         R(L"dev-pip",   L"Dev Cache", L"pip 缓存",   L"%LOCALAPPDATA%\\pip\\cache",
           RM::Subtree, L"", RL::Safe, 30, CS::Quarantine, true),
+        // v2.25 (REVIEW-2026-11-13 F2): registry-style package stores demoted
+        // Safe→Cautious and no longer pre-checked — `mvn install` (and the
+        // local-publish flows of cargo/gradle/nuget) can place artifacts in
+        // here that exist nowhere else, which was acceptable under a
+        // reversible quarantine and is NOT acceptable now that deletion is
+        // permanent. npm/pip stay Safe: pure content-addressed caches.
         R(L"dev-cargo", L"Dev Cache", L"cargo 缓存", L"%USERPROFILE%\\.cargo\\registry",
-          RM::Subtree, L"", RL::Safe, 30, CS::Quarantine, true),
+          RM::Subtree, L"", RL::Cautious, 30, CS::Quarantine, false),
         R(L"dev-maven", L"Dev Cache", L"Maven 仓库", L"%USERPROFILE%\\.m2\\repository",
-          RM::Subtree, L"", RL::Safe, 30, CS::Quarantine, true),
+          RM::Subtree, L"", RL::Cautious, 30, CS::Quarantine, false),
         R(L"dev-gradle",L"Dev Cache", L"Gradle 缓存", L"%USERPROFILE%\\.gradle\\caches",
-          RM::Subtree, L"", RL::Safe, 30, CS::Quarantine, true),
+          RM::Subtree, L"", RL::Cautious, 30, CS::Quarantine, false),
         R(L"dev-nuget", L"Dev Cache", L"NuGet 包缓存", L"%USERPROFILE%\\.nuget\\packages",
-          RM::Subtree, L"", RL::Safe, 30, CS::Quarantine, true),
+          RM::Subtree, L"", RL::Cautious, 30, CS::Quarantine, false),
 
         // ---- Cautious: quarantine, not pre-checked ----
         R(L"wu-download", L"Windows Update", L"更新下载缓存",

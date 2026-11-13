@@ -42,8 +42,15 @@ public:
     //      check misfired on exactly the items users clean most)
     //   5. risk level allows the operation (InfoOnly / delegate-strategy
     //      items are never executed as direct file operations)
+    //
+    // irreversible=true (v2.25, REVIEW-2026-11-13 F4): the caller executes a
+    // PERMANENT delete. The Safe-level mtime skip in step 4 is then disabled
+    // — a directory whose contents changed since the scan is skipped (asked
+    // to rescan) instead of deleting files the user never saw. The churn
+    // misfire is an acceptable cost when there is no undo.
     Verdict Validate(const PlanItem& pi, const ScanItem& si,
-                     Context ctx = Context::FileOp) const;
+                     Context ctx = Context::FileOp,
+                     bool irreversible = false) const;
 
     // Protected for FILE operations (quarantine/delete): Windows (minus
     // built-in exempted cleanup subtrees), Program Files ×2, ProgramData

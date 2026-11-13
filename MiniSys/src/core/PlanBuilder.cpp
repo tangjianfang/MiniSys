@@ -3,6 +3,7 @@
 #include "platform/Hash.h"
 #include "util/StringUtils.h"
 
+#include <map>
 #include <set>
 
 namespace minisys {
@@ -43,9 +44,13 @@ CleanPlan PlanBuilder::Build(TabId tab,
     plan.tab = tab;
     plan.migrateTargetRoot = migrateTargetRoot;
     plan.useSymlink = useSymlink;
+    // v2.25 (F1): never let a duplicate group be selected to the last copy.
+    auto heldBack = HeldBackDupMembers(items, indices);
+    std::set<size_t> hold(heldBack.begin(), heldBack.end());
     std::set<std::wstring> seen;   // reject duplicate paths (R-006 guard)
     for (size_t idx : indices) {
         if (idx >= items.size()) continue;
+        if (hold.count(idx)) continue;   // newest of a fully-selected group
         const auto& it = items[idx];
         auto key = ToLower(it.path.wstring());
         if (!seen.insert(key).second) continue;   // same path twice in one plan
@@ -58,6 +63,37 @@ CleanPlan PlanBuilder::Build(TabId tab,
     }
     plan.planHash = HashPlanItems(tab, plan.items, items);
     return plan;
+}
+
+std::vector<size_t> PlanBuilder::HeldBackDupMembers(
+    const std::vector<ScanItem>& items,
+    const std::vector<size_t>& indices) {
+    // Group all rows by groupKey (only duplicate groups carry one).
+    std::map<std::wstring, std::vector<size_t>> groups;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (!items[i].groupKey.empty()) groups[items[i].groupKey].push_back(i);
+    }
+    if (groups.empty()) return {};
+    std::set<size_t> selected(indices.begin(), indices.end());
+    std::vector<size_t> out;
+    for (auto& [key, members] : groups) {
+        if (members.size() < 2) continue;   // not a duplicate group
+        bool allSelected = true;
+        for (size_t m : members) {
+            if (!selected.count(m)) { allSelected = false; break; }
+        }
+        if (!allSelected) continue;
+        // Hold back the NEWEST copy — the same survivor the scanner's
+        // "[保留]" marking picks (ties broken by first appearance).
+        size_t newest = members[0];
+        for (size_t m : members) {
+            if (items[m].lastWriteFiletime > items[newest].lastWriteFiletime) {
+                newest = m;
+            }
+        }
+        out.push_back(newest);
+    }
+    return out;
 }
 
 bool PlanBuilder::PlanMatches(const CleanPlan& plan,

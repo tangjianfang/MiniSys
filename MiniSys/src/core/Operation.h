@@ -14,6 +14,9 @@ enum class OpType {
     Quarantine,        // v2: same-volume rename into the quarantine area
     Delegate,          // v2 (M3): delegated to a system command (DISM/powercfg/…)
     EmptyQuarantine,   // v2.24 (r7-08 T2): audit row — 清空隔离区 itself
+    PermanentDelete,   // v2.25: direct irreversible delete (user-requested
+                       // strategy; REVIEW-2026-11-13 §2 — no staging of any
+                       // kind). Legacy QUARANTINE records stay restorable.
 };
 
 enum class OpStatus { Pending, Success, Failed, Reverted, Interrupted };

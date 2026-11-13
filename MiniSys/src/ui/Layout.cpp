@@ -57,6 +57,9 @@ void LayoutWindow(const UiHandles& ui, int W, int H, bool showSettings,
     // About button: top-right on the tab strip (classic help placement,
     // clear of the crowded Apps-tab button row).
     SetWindowPos(ui.about, nullptr, W - Scale(84, dpi), 1, Scale(80, dpi), tabH - 2, SWP_NOZORDER);
+    // v2.25: 设置 sits left of 关于 — the single entry to scope + shortcuts.
+    SetWindowPos(ui.settings, nullptr, W - Scale(170, dpi), 1, Scale(80, dpi),
+                 tabH - 2, SWP_NOZORDER);
 
     int btnY = tabH + pad;
     // v2.21 (简洁美观): two clean groups on a strict 8px grid — ACTIONS
@@ -120,10 +123,8 @@ void LayoutWindow(const UiHandles& ui, int W, int H, bool showSettings,
     if (showSettings) {
         const int editW   = Scale(70, dpi);
         const int editW2  = Scale(200, dpi);
-        const int editW3  = Scale(80, dpi);
         const int lblW1   = Scale(76, dpi);
         const int lblW2   = Scale(150, dpi);
-        const int lblW3   = Scale(190, dpi);
         int sx = pad;
         SetWindowPos(ui.lblMinSize,     nullptr, sx,                  settingsY+1, lblW1, lblH, SWP_NOZORDER);
         SetWindowPos(ui.editMinSize,    nullptr, sx+lblW1+pad,        settingsY,   editW, editH, SWP_NOZORDER);
@@ -131,9 +132,7 @@ void LayoutWindow(const UiHandles& ui, int W, int H, bool showSettings,
         sx = sx + lblW1+pad+editW+pad+28+pad;
         SetWindowPos(ui.lblFileType,    nullptr, sx,                  settingsY+1, lblW2, lblH, SWP_NOZORDER);
         SetWindowPos(ui.editFileType,   nullptr, sx+lblW2+pad,        settingsY,   editW2, editH, SWP_NOZORDER);
-        sx = sx + lblW2+pad+editW2+pad;
-        SetWindowPos(ui.lblDrives,      nullptr, sx,                  settingsY+1, lblW3, lblH, SWP_NOZORDER);
-        SetWindowPos(ui.editDrives,     nullptr, sx+lblW3+pad,        settingsY,   editW3, editH, SWP_NOZORDER);
+        // v2.25: 磁盘 filter removed — the 设置 dialog owns the scope.
     }
 
     int infoY = btnY + btnH + pad + settingsRowH;

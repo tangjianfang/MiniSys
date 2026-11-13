@@ -24,15 +24,16 @@ struct UiHandles {
     HWND lblMinSize = nullptr;   // LargeFiles settings labels
     HWND lblMinSizeUnit = nullptr;
     HWND lblFileType = nullptr;
-    HWND lblDrives = nullptr;
     HWND editMinSize = nullptr;  // LargeFiles settings edits
     HWND editFileType = nullptr;
-    HWND editDrives = nullptr;
+    // v2.25: the drive-scope edit is gone — the global 设置 dialog owns
+    // drive selection now (core/Scope.h).
     HWND editSearch = nullptr;   // v2.3: instant search box
     HWND chkMatchPath = nullptr; // v2.3: match full path toggle
     HWND lblSearch = nullptr;    // v2.3: "搜索:" label
     HWND btnQuickFilter = nullptr; // v2.6: quick-filter preset menu button
     HWND about = nullptr;        // 关于 button (always visible, right-aligned)
+    HWND settings = nullptr;     // v2.25: 设置 button (next to 关于)
 };
 
 } // namespace minisys

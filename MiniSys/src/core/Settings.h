@@ -22,6 +22,11 @@ struct Settings {
     // v2.11 (磁盘瘦身助手): extra roots for the dev-build-cache scan, in
     // addition to the auto-detected conventional ones on every fixed drive.
     std::wstring devCacheRoots;         // "D:\\projects;E:\\code"
+    // v2.25 (设置菜单): the GLOBAL scan scope — which fixed drives the
+    // operations run on (empty = all), plus optional extra folders/files.
+    // Applies to 文件搜索(索引)/大文件/文件夹分析/开发缓存; see core/Scope.h.
+    std::wstring scopeDrives;           // "C;D" — empty = all fixed drives
+    std::vector<std::wstring> scopePaths;   // extra absolute folders/files
 
     static Settings Load();                    // %LOCALAPPDATA%\MiniSys\settings.json
     void Save() const;                         // atomic (temp + rename)

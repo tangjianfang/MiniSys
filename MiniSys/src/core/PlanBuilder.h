@@ -43,6 +43,16 @@ public:
     // false when the list has changed since the plan was built (stale).
     static bool PlanMatches(const CleanPlan& plan,
                             const std::vector<ScanItem>& items);
+
+    // v2.25 (REVIEW-2026-11-13 F1): indices of duplicate-group members that
+    // must be HELD BACK because every member of their group is selected —
+    // for each such group the NEWEST copy (largest lastWriteFiletime) is
+    // returned so at least one instance of every hash always survives.
+    // Empty when no group is fully selected. Build() applies this itself;
+    // the UI calls it separately to explain the hold-back in the confirm
+    // dialog BEFORE anything executes.
+    static std::vector<size_t> HeldBackDupMembers(const std::vector<ScanItem>& items,
+                                                  const std::vector<size_t>& indices);
 };
 
 } // namespace minisys

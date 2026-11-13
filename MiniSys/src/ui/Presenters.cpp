@@ -7,6 +7,7 @@
 #include "core/LargeFileScanner.h"
 #include "core/OperationLog.h"
 #include "core/PlanBuilder.h"
+#include "core/Scope.h"
 #include "core/SessionService.h"
 #include "core/VolumeIndex.h"
 #include "res/resource.h"
@@ -597,31 +598,9 @@ std::unique_ptr<Scanner> LargeFilesPresenter::BuildScanner() {
         }
     }
 
-    // -- Drive filter --
-    wchar_t drvBuf[128] = {};
-    GetWindowTextW(ui_.editDrives, drvBuf, 128);
-    std::wstring drvStr(drvBuf);
-    if (!drvStr.empty()) {
-        cfg.roots.clear();
-        std::wstring token;
-        for (auto ch : drvStr) {
-            if (ch == L';' || ch == L',' || ch == L' ') {
-                if (!token.empty()) {
-                    // Accept "C" or "C:" or "C:\"
-                    wchar_t letter = ::towupper(token[0]);
-                    std::wstring root = {letter, L':', L'\\'};
-                    cfg.roots.push_back(root);
-                    token.clear();
-                }
-            } else {
-                token += ch;
-            }
-        }
-        if (!token.empty()) {
-            wchar_t letter = ::towupper(token[0]);
-            cfg.roots.push_back(std::wstring{letter, L':', L'\\'});
-        }
-    }
+    // v2.25: the drive filter edit is gone — cfg.roots defaults to the
+    // 设置 scope inside LargeFileScanner (DefaultRoots → Scope::Drives +
+    // the user's extra paths).
 
     return std::make_unique<LargeFileScanner>(std::move(cfg));
 }
@@ -850,8 +829,8 @@ void ListTabPresenter::ShowItemInfo(const ScanItem& it) {
         consequence = L"非规则项（大文件/应用/文件夹），请自行判断是否需要。"
                       L"操作仍受安全闸保护（系统目录、云文件一律拒绝）。";
         undoLine = it.path == L"$RECYCLE.BIN"
-                       ? L"清空回收站不可撤销。"
-                       : L"移入隔离区，可在“操作历史”一键还原。";
+                       ? L"清空回收站不可撤销（含您手动删除放入的文件）。"
+                       : L"将永久删除（不进回收站），不可还原。";
     } else {
         switch (it.riskLevel) {
             case RiskLevel::Safe:
@@ -873,7 +852,8 @@ void ListTabPresenter::ShowItemInfo(const ScanItem& it) {
         } else if (it.strategy == CleanStrategy::InfoOnly) {
             undoLine = L"不可执行。";
         } else {
-            undoLine = L"移入隔离区，可在“操作历史”一键还原；清空隔离区后才真正释放空间。";
+            // v2.25: deletion is permanent now — no quarantine undo line.
+            undoLine = L"将永久删除（不进回收站），不可还原。";
         }
     }
 
@@ -918,24 +898,24 @@ bool FolderTreePresenter::OnContextMenu() {
     // Select the item
     TreeView_SelectItem(ui_.tree, hItem);
 
-    HMENU hMenu = CreatePopupMenu();
-    // REVIEW-UI P1 (L-8): the action is quarantine, not deletion — the verb
-    // must match the confirmation dialog.
-    AppendMenuW(hMenu, MF_STRING, IDM_CTX_DELETE, L"移入隔离区…");
-    int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
-                             pt.x, pt.y, 0, ui_.main, nullptr);
-    DestroyMenu(hMenu);
+        HMENU hMenu = CreatePopupMenu();
+        // v2.25 (REVIEW-2026-11-13): folder deletion is PERMANENT now — the
+        // verb must say so (07-X13 rule: the label matches the operation).
+        AppendMenuW(hMenu, MF_STRING, IDM_CTX_DELETE, L"永久删除…");
+        int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                 pt.x, pt.y, 0, ui_.main, nullptr);
+        DestroyMenu(hMenu);
 
-    if (cmd == IDM_CTX_DELETE) {
-        // REVIEW P0-6: destructive confirmation defaults to CANCEL; wording
-        // matches the actual operation (07-X13: "删除" was misleading).
-        // REVIEW-UI P2 (L-9): unified TaskDialog confirm (default CANCEL).
-        if (!dialogs::ConfirmTask(ui_.main, L"移入隔离区",
-                L"确定要将文件夹移入隔离区吗？",
-                folderPath.wstring() + L"\n\n可在“操作历史”中一键还原。",
-                /*warning=*/true, L"移入隔离区")) {
-            return false;
-        }
+        if (cmd == IDM_CTX_DELETE) {
+            // REVIEW P0-6: destructive confirmation defaults to CANCEL.
+            // REVIEW-UI P2 (L-9): unified TaskDialog confirm (default CANCEL).
+            if (!dialogs::ConfirmTask(ui_.main, L"永久删除文件夹",
+                    L"确定要永久删除该文件夹吗？",
+                    folderPath.wstring() +
+                    L"\n\n将直接删除（不进回收站、不进隔离区），删除后无法还原。",
+                    /*warning=*/true, L"永久删除（不可恢复）")) {
+                return false;
+            }
 
         auto ftItems = svc_.Results(TabId::FolderTree);   // copy (P1-1)
         size_t idx = static_cast<size_t>(-1);
@@ -1035,6 +1015,7 @@ std::wstring HistoryPresenter::HistoryTypeLabel(const OpRecord& r) {
         case OpType::EmptyRecycleBin: type = L"清空回收站"; break;
         case OpType::EmptyQuarantine: type = L"清空隔离区"; break;
         case OpType::Delegate:        type = L"系统命令"; break;
+        case OpType::PermanentDelete: type = L"永久删除"; break;
         case OpType::DeleteToRecycleBin: default: type = L"回收站删除"; break;
     }
     // v2.24 (r7 X-2): a released quarantine row must not read as a live,
@@ -1073,6 +1054,8 @@ HistoryPresenter::ClassifyUndo(const std::vector<OpRecord>& sel) {
         // v2.24 (r7 X-2): released rows are dead — undoing them can only
         // fail ("隔离区中找不到该项目"); refuse up front with a clear why.
         else if (OperationLog::IsReleased(r)) { ++c.released; }
+        // v2.25: permanent deletions are irreversible by construction.
+        else if (r.type == OpType::PermanentDelete) ++c.notReversible;
         else if (!r.isReversible || r.status != OpStatus::Success) ++c.notReversible;
         else if (r.type != OpType::MoveAndJunction &&
                  r.type != OpType::Quarantine) ++c.deleteType;

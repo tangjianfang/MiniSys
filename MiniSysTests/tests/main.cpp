@@ -9,6 +9,7 @@
 // base directory for the whole test process.
 #include <gtest/gtest.h>
 
+#include "core/OperationLog.h"
 #include "core/SessionService.h"
 #include "util/Logger.h"
 
@@ -22,6 +23,12 @@ int main(int argc, wchar_t** argv) {
     minisys::Logger::SetLogPathForTesting(logPath.wstring());
     auto cacheBase = std::filesystem::path(tmpDir) / L"minisys-tests-cache";
     minisys::SessionService::SetCacheDirForTesting(cacheBase);
+    // v2.25 (r7-05 C6 / test-draft #9): a DEFAULT OperationLog redirection —
+    // any future test that runs an Execute without its own per-test
+    // redirect writes here instead of the user's real history.jsonl (the
+    // r7 review driver did exactly that once).
+    minisys::OperationLog::SetHistoryPathForTesting(
+        cacheBase / L"history-default.jsonl");
 
     // OperationLog tests manage their own per-test history files.
     ::testing::InitGoogleTest(&argc, argv);

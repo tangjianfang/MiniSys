@@ -128,5 +128,29 @@ TEST(GuardRailsTests, DirectorySkipsSizeComparison) {
     EXPECT_TRUE(v.allow) << v.reason;
 }
 
+TEST(GuardRailsTests, IrreversibleRestoresMtimeCheckForSafeItems) {
+    // v2.25 (REVIEW-2026-11-13 F4): under a PERMANENT delete the Safe-level
+    // mtime skip must not apply — a file that changed since the scan (same
+    // size, new mtime) is skipped instead of deleted unseen.
+    auto& g = GuardRails::Instance();
+    auto p = MakeTempFile(L"minisys_test_gr_irrev.txt", "same-size-content");
+    auto real = MakePair(p.wstring(), SizeOf(p), MtimeOf(p), RiskLevel::Safe);
+    // Same size, but the recorded mtime is stale.
+    auto stale = MakePair(p.wstring(), SizeOf(p), MtimeOf(p) + 100,
+                          RiskLevel::Safe);
+    // Reversible path (legacy semantics): the Safe skip applies.
+    EXPECT_TRUE(g.Validate(real.pi, real.si).allow);
+    EXPECT_TRUE(g.Validate(stale.pi, stale.si).allow);
+    // Irreversible path: the changed file is denied with the rescan reason.
+    EXPECT_TRUE(g.Validate(real.pi, real.si, GuardRails::Context::FileOp,
+                           /*irreversible=*/true).allow);
+    auto v = g.Validate(stale.pi, stale.si, GuardRails::Context::FileOp,
+                        /*irreversible=*/true);
+    EXPECT_FALSE(v.allow);
+    EXPECT_NE(v.reason.find(L"重新扫描"), std::wstring::npos);
+    std::error_code ec;
+    std::filesystem::remove(p, ec);
+}
+
 } // namespace
 } // namespace minisys

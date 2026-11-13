@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -65,7 +65,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <UACExecutionLevel>AsInvoker</UACExecutionLevel>
-      <AdditionalDependencies>comctl32.lib;shell32.lib;shlwapi.lib;advapi32.lib;ole32.lib;uuid.lib;bcrypt.lib;rstrtmgr.lib;srclient.lib;user32.lib;gdi32.lib;dbghelp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>comctl32.lib;shell32.lib;shlwapi.lib;advapi32.lib;ole32.lib;uuid.lib;bcrypt.lib;rstrtmgr.lib;srclient.lib;user32.lib;gdi32.lib;dbghelp.lib;comdlg32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>copy /Y "$(ProjectDir)rules.json" "$(OutDir)rules.json"</Command>
@@ -93,7 +93,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <UACExecutionLevel>AsInvoker</UACExecutionLevel>
-      <AdditionalDependencies>comctl32.lib;shell32.lib;shlwapi.lib;advapi32.lib;ole32.lib;uuid.lib;bcrypt.lib;rstrtmgr.lib;srclient.lib;user32.lib;gdi32.lib;dbghelp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>comctl32.lib;shell32.lib;shlwapi.lib;advapi32.lib;ole32.lib;uuid.lib;bcrypt.lib;rstrtmgr.lib;srclient.lib;user32.lib;gdi32.lib;dbghelp.lib;comdlg32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>copy /Y "$(ProjectDir)rules.json" "$(OutDir)rules.json"</Command>
@@ -119,6 +119,8 @@
     <ClCompile Include="src\core\DeleteOp.cpp" />
     <ClCompile Include="src\core\MoveJunctionOp.cpp" />
     <ClCompile Include="src\core\OperationLog.cpp" />
+    <ClCompile Include="src\core\PermanentDeleteOp.cpp" />
+    <ClCompile Include="src\core\Scope.cpp" />
     <ClCompile Include="src\platform\Junction.cpp" />
     <ClCompile Include="src\platform\RestartManager.cpp" />
     <ClCompile Include="src\platform\CrashDump.cpp" />
@@ -138,6 +140,7 @@
     <ClCompile Include="src\ui\Icons.cpp" />
     <ClCompile Include="src\ui\Layout.cpp" />
     <ClCompile Include="src\ui\Controls.cpp" />
+    <ClCompile Include="src\ui\SettingsDialog.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\MainWindow.h" />
@@ -154,6 +157,7 @@
     <ClInclude Include="src\core\JunkScanner.h" />
     <ClInclude Include="src\core\DevBuildCache.h" />
     <ClInclude Include="src\ui\Dialogs.h" />
+    <ClInclude Include="src\ui\SettingsDialog.h" />
     <ClInclude Include="src\core\LargeFileScanner.h" />
     <ClInclude Include="src\core\AppScanner.h" />
     <ClInclude Include="src\core\FolderTreeScanner.h" />
@@ -161,6 +165,8 @@
     <ClInclude Include="src\core\DeleteOp.h" />
     <ClInclude Include="src\core\MoveJunctionOp.h" />
     <ClInclude Include="src\core\OperationLog.h" />
+    <ClInclude Include="src\core\PermanentDeleteOp.h" />
+    <ClInclude Include="src\core\Scope.h" />
     <ClInclude Include="src\platform\Junction.h" />
     <ClInclude Include="src\platform\RestartManager.h" />
     <ClInclude Include="src\platform\CrashDump.h" />

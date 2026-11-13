@@ -107,8 +107,10 @@ public:
         int succeeded = 0;
         int failed = 0;
         int skipped = 0;              // GuardRails denials
-        unsigned long long quarantinedBytes = 0;  // movable to quarantine
-        unsigned long long freedBytes = 0;        // actually freed (recycle bin emptied, ...)
+        // v2.25: legacy — RunPlan deletes permanently and reports into
+        // freedBytes; quarantinedBytes stays for old history-side reports.
+        unsigned long long quarantinedBytes = 0;
+        unsigned long long freedBytes = 0;        // actually freed (permanent delete, recycle bin emptied, ...)
         std::wstring details;         // per-item failure/skip lines
     };
 

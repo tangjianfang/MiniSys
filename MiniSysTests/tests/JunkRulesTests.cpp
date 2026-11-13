@@ -44,6 +44,32 @@ TEST(JunkRulesTests, SafeRulesAreRecommended) {
     }
 }
 
+// v2.25 (REVIEW-2026-11-13 F2/F3): the irreversible-delete adjustments.
+TEST(JunkRulesTests, RegistryCachesDemotedAndTempChildren) {
+    auto rules = JunkRules::Load();
+    for (const auto& r : rules) {
+        // F2: registry-style stores hold locally-published artifacts that
+        // may exist nowhere else — cautious and NOT pre-checked anymore.
+        if (r.id == L"dev-maven" || r.id == L"dev-nuget" ||
+            r.id == L"dev-gradle" || r.id == L"dev-cargo") {
+            EXPECT_EQ(r.riskLevel, RiskLevel::Cautious) << r.id;
+            EXPECT_FALSE(r.recommended) << r.id;
+        }
+        // F3: Temp folders list CHILDREN with a 1-day age floor — the
+        // folder itself is never an item and fresh installer output stays
+        // out of scope.
+        if (r.id == L"user-temp" || r.id == L"windows-temp") {
+            EXPECT_EQ(r.mode, RuleMode::Children) << r.id;
+            EXPECT_GE(r.minAgeDays, 1) << r.id;
+        }
+        // npm/pip remain the pure caches they always were.
+        if (r.id == L"dev-npm" || r.id == L"dev-pip") {
+            EXPECT_EQ(r.riskLevel, RiskLevel::Safe) << r.id;
+            EXPECT_TRUE(r.recommended) << r.id;
+        }
+    }
+}
+
 TEST(JunkRulesTests, WildcardMatching) {
     EXPECT_TRUE(JunkRules::MatchWildcard(L"thumbcache_*.db", L"thumbcache_16.db"));
     EXPECT_TRUE(JunkRules::MatchWildcard(L"thumbcache_*.db", L"THUMBCACHE_16.DB"));  // case-insensitive

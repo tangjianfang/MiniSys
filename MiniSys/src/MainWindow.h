@@ -85,7 +85,7 @@ private:
     void OnVerifyDone(TabId tab);             // v2.8/R-4: per-tab verify results
     void OnPreviewDone();                     // v2.8: worker preview report
     void OnCommandPalette();                  // v2.10: Ctrl+K command palette
-    void OnDevCacheRoots();                   // v2.12: dev-cache roots editor
+    void OnSettings();                        // v2.25: scan-scope settings dialog
 };
 
 } // namespace minisys

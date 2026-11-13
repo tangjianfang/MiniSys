@@ -406,7 +406,8 @@ DWORD GuardRails::FileAttributesOf(const fs::path& p) {
 
 GuardRails::Verdict GuardRails::Validate(const PlanItem& pi,
                                          const ScanItem& si,
-                                         Context ctx) const {
+                                         Context ctx,
+                                         bool irreversible) const {
     Verdict v;
     const auto& pol = Policy();
 
@@ -484,6 +485,9 @@ GuardRails::Verdict GuardRails::Validate(const PlanItem& pi,
     //    - Safe-level items skip the mtime check: temp/cache directories
     //      churn constantly and the misfire rate on exactly the most-cleaned
     //      targets was unacceptable (review 05-T-B5).
+    //    - irreversible (v2.25 F4): the skip does not apply — permanent
+    //      deletion never runs on contents the user did not see at scan
+    //      time; changed items are skipped and a rescan is requested.
     unsigned long long sizeNow = 0, mtimeNow = 0;
     if (!GetFileTimes(pi.path, sizeNow, mtimeNow)) {
         v.allow = false;
@@ -499,9 +503,11 @@ GuardRails::Verdict GuardRails::Validate(const PlanItem& pi,
         return v;
     }
     if (pi.lastWriteAtScan != 0 && mtimeNow != pi.lastWriteAtScan &&
-        si.riskLevel != RiskLevel::Safe) {
+        (irreversible || si.riskLevel != RiskLevel::Safe)) {
         v.allow = false;
-        v.reason = L"扫描后目录内容已被修改，请重新扫描";
+        v.reason = isDir
+            ? L"扫描后目录内容已被修改，请重新扫描（不可逆删除已跳过该项）"
+            : L"扫描后文件已被修改，请重新扫描（不可逆删除已跳过该项）";
         return v;
     }
     return v;

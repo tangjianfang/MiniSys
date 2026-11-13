@@ -6,7 +6,9 @@
 #include "core/JunkRules.h"
 #include "core/MoveJunctionOp.h"
 #include "core/OperationLog.h"
+#include "core/PermanentDeleteOp.h"
 #include "core/QuarantineOp.h"
+#include "core/Scope.h"
 #include "core/VolumeIndex.h"
 #include "platform/SystemRestore.h"
 #include "res/resource.h"
@@ -388,10 +390,11 @@ bool SessionService::BuildIndexAsync(bool forceRebuild) {
     lastScanTab_.store(static_cast<int>(TabId::Search));
     lastScanIncomplete_.store(false);
     bool ok = StartTask(TaskKind::Scanning, [this, forceRebuild, hwnd]() {
-        // v2.11 (磁盘瘦身助手): index EVERY fixed drive, not just the
-        // system volume — search covers all disks now.
+        // v2.11 (磁盘瘦身助手): index EVERY fixed drive, not just the system
+        // volume — search covers all disks now.
+        // v2.25: "every" = every drive selected in 设置 (default: all).
         int built = 0, failed = 0;
-        for (const auto& root : EnumerateDrives()) {
+        for (const auto& root : Scope::Drives()) {
             if (cancelScan_.load()) break;
             wchar_t d = ::towupper(root.empty() ? L'C' : root[0]);
             auto& vi = VolumeIndex::For(d);
@@ -454,7 +457,7 @@ bool SessionService::IdleMaintenanceAsync() {
         // v2.13a: WALK-built volumes have no journal — refresh them with a
         // parallel re-walk (minutes, but we're idle by contract).
         size_t refreshed = 0;
-        for (const auto& root : EnumerateDrives()) {
+        for (const auto& root : Scope::Drives()) {
             if (cancelScan_.load()) break;
             wchar_t d = ::towupper(root.empty() ? L'C' : root[0]);
             auto& vi = VolumeIndex::For(d);
@@ -618,6 +621,12 @@ bool SessionService::SearchAsync(const std::wstring& query, bool matchPath) {
             // v2.11 (磁盘瘦身助手): merged search over EVERY indexed
             // volume, one shared result budget.
             auto sink = [&](const VolumeIndex::SearchHit& hit) {
+                // v2.25: scope filter — a stale index for a drive the user
+                // deselected in 设置 must not leak hits back into results.
+                if (!hit.path.empty() && hit.path.size() > 1 && hit.path[1] == L':' &&
+                    !Scope::DriveSelected(hit.path[0])) {
+                    return !cancelScan_.load();
+                }
                 ScanItem it;
                 std::filesystem::path p(hit.path);
                 it.category    = hit.isDirectory ? L"文件夹" : L"文件";
@@ -872,7 +881,12 @@ void SessionService::RunPlan(const CleanPlan plan, HWND hwnd) {
             if (ok) rpt.freedBytes += si.sizeBytes;
         } else {
             // Every file-level operation passes the safety gate first.
-            auto verdict = GuardRails::Instance().Validate(pi, si);
+            // v2.25 (REVIEW-2026-11-13 §2): file ops on non-Apps tabs are
+            // PERMANENT deletes now — Validate runs with irreversible=true
+            // so the Safe-level mtime skip does not apply (F4).
+            auto verdict = GuardRails::Instance().Validate(pi, si,
+                GuardRails::Context::FileOp,
+                /*irreversible=*/plan.tab != TabId::Apps);
             if (!verdict.allow) {
                 ++rpt.skipped;
                 rpt.details += FormatW(L"⊘ %s: %s\n", si.title.c_str(),
@@ -896,9 +910,13 @@ void SessionService::RunPlan(const CleanPlan plan, HWND hwnd) {
                 ok = op.Execute(err);
                 if (ok) rpt.freedBytes += si.sizeBytes;
             } else {
-                QuarantineOp op(pi.path, si.sizeBytes);
+                // v2.25: direct irreversible delete — no quarantine staging,
+                // no recycle bin; the space is released by the operation
+                // itself. Legacy QUARANTINE records in history stay
+                // restorable via QuarantineOp::UndoPaths.
+                PermanentDeleteOp op(pi.path, si.sizeBytes);
                 ok = op.Execute(err);
-                if (ok) rpt.quarantinedBytes += si.sizeBytes;
+                if (ok) rpt.freedBytes += si.sizeBytes;
             }
         }
 
@@ -1119,6 +1137,13 @@ SessionService::UndoResult SessionService::UndoRecord(const OpRecord& rec,
                    ? UndoResult::Ok
                    : UndoResult::Failed;
     }
+    // v2.25: permanent deletions are plainly irreversible — say so instead
+    // of the recycle-bin "manual restore" hint (that stays for legacy v1
+    // DeleteToRecycleBin rows).
+    if (rec.type == OpType::PermanentDelete) {
+        errOut = L"永久删除的文件无法还原";
+        return UndoResult::NotReversible;
+    }
     if (rec.type != OpType::MoveAndJunction) {
         return UndoResult::DeleteType;
     }
@@ -1209,7 +1234,10 @@ bool SessionService::PreviewAsync(TabId tab, std::vector<ScanItem> items,
             pi.path = it.path;
             pi.sizeAtScan = it.sizeBytes;
             pi.lastWriteAtScan = it.lastWriteFiletime;
-            auto verdict = GuardRails::Instance().Validate(pi, it, ctx);
+            // v2.25: preview must mirror execution semantics — non-Apps
+            // validations run with the irreversible mtime check (F4).
+            auto verdict = GuardRails::Instance().Validate(pi, it, ctx,
+                /*irreversible=*/ctx == GuardRails::Context::FileOp);
             if (verdict.allow) {
                 ++rpt.pass;
             } else {

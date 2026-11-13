@@ -1,4 +1,5 @@
 #include "core/FolderTreeScanner.h"
+#include "core/Scope.h"
 #include "util/PathUtils.h"
 #include "util/StringUtils.h"
 #include "util/Logger.h"
@@ -19,9 +20,10 @@ void FolderTreeScanner::Scan(std::vector<ScanItem>& out,
                              ProgressFn progress,
                              const std::atomic<bool>& cancel) {
     // Determine which drives to scan.
+    // v2.25: the default set is the 设置 scope (default: all fixed drives).
     std::vector<std::wstring> drives;
     if (cfg_.drives.empty()) {
-        drives = EnumerateDrives();
+        drives = Scope::Drives();
     } else {
         drives = cfg_.drives;
     }

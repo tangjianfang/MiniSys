@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -91,6 +91,8 @@
     <ClCompile Include="tests\PlanBuilderTests.cpp" />
     <ClCompile Include="tests\GuardRailsTests.cpp" />
     <ClCompile Include="tests\QuarantineOpTests.cpp" />
+    <ClCompile Include="tests\PermanentDeleteOpTests.cpp" />
+    <ClCompile Include="tests\ScopeTests.cpp" />
     <ClCompile Include="tests\OperationLogTests.cpp" />
     <ClCompile Include="tests\JunkRulesTests.cpp" />
     <ClCompile Include="tests\GuardRailsP0Tests.cpp" />
@@ -106,6 +108,8 @@
     <ClCompile Include="..\MiniSys\src\core\PlanBuilder.cpp" />
     <ClCompile Include="..\MiniSys\src\core\GuardRails.cpp" />
     <ClCompile Include="..\MiniSys\src\core\QuarantineOp.cpp" />
+    <ClCompile Include="..\MiniSys\src\core\PermanentDeleteOp.cpp" />
+    <ClCompile Include="..\MiniSys\src\core\Scope.cpp" />
     <ClCompile Include="..\MiniSys\src\core\JunkRules.cpp" />
     <ClCompile Include="..\MiniSys\src\core\VolumeIndex.cpp" />
     <ClCompile Include="..\MiniSys\src\core\DelegateOp.cpp" />

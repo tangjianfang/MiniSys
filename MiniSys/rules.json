@@ -1,8 +1,8 @@
 {
   "version": 2,
   "rules": [
-    { "id": "user-temp",  "category": "System Temp", "title": "用户临时文件夹", "path": "%TEMP%", "mode": "subtree", "riskLevel": "safe", "strategy": "quarantine", "recommended": true },
-    { "id": "windows-temp", "category": "System Temp", "title": "Windows 临时文件夹", "path": "%SystemRoot%\\Temp", "mode": "subtree", "riskLevel": "safe", "strategy": "quarantine", "recommended": true },
+    { "id": "user-temp",  "category": "System Temp", "title": "用户临时文件夹", "path": "%TEMP%", "mode": "children", "minAgeDays": 1, "riskLevel": "safe", "strategy": "quarantine", "recommended": true },
+    { "id": "windows-temp", "category": "System Temp", "title": "Windows 临时文件夹", "path": "%SystemRoot%\\Temp", "mode": "children", "minAgeDays": 1, "riskLevel": "safe", "strategy": "quarantine", "recommended": true },
     { "id": "thumbnails", "category": "Explorer", "title": "缩略图缓存", "path": "%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer", "mode": "children", "childPattern": "thumbcache_*.db", "riskLevel": "safe", "strategy": "quarantine", "recommended": true },
     { "id": "d3dscache", "category": "Explorer", "title": "D3D 着色器缓存", "path": "%LOCALAPPDATA%\\D3DSCache", "mode": "subtree", "riskLevel": "safe", "strategy": "quarantine", "recommended": true },
     { "id": "wer", "category": "Explorer", "title": "错误报告 (WER)", "path": "%LOCALAPPDATA%\\Microsoft\\Windows\\WER", "mode": "subtree", "riskLevel": "safe", "strategy": "quarantine", "recommended": true },
@@ -12,10 +12,10 @@
     { "id": "firefox-profiles", "category": "Browser Cache", "title": "Firefox 缓存 (所有 Profile)", "path": "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles", "mode": "profiles", "profileNames": "cache2", "riskLevel": "safe", "strategy": "quarantine", "recommended": true },
     { "id": "dev-npm", "category": "Dev Cache", "title": "npm 缓存", "path": "%LOCALAPPDATA%\\npm-cache", "mode": "subtree", "riskLevel": "safe", "minAgeDays": 30, "strategy": "quarantine", "recommended": true },
     { "id": "dev-pip", "category": "Dev Cache", "title": "pip 缓存", "path": "%LOCALAPPDATA%\\pip\\cache", "mode": "subtree", "riskLevel": "safe", "minAgeDays": 30, "strategy": "quarantine", "recommended": true },
-    { "id": "dev-cargo", "category": "Dev Cache", "title": "cargo 缓存", "path": "%USERPROFILE%\\.cargo\\registry", "mode": "subtree", "riskLevel": "safe", "minAgeDays": 30, "strategy": "quarantine", "recommended": true },
-    { "id": "dev-maven", "category": "Dev Cache", "title": "Maven 仓库", "path": "%USERPROFILE%\\.m2\\repository", "mode": "subtree", "riskLevel": "safe", "minAgeDays": 30, "strategy": "quarantine", "recommended": true },
-    { "id": "dev-gradle", "category": "Dev Cache", "title": "Gradle 缓存", "path": "%USERPROFILE%\\.gradle\\caches", "mode": "subtree", "riskLevel": "safe", "minAgeDays": 30, "strategy": "quarantine", "recommended": true },
-    { "id": "dev-nuget", "category": "Dev Cache", "title": "NuGet 包缓存", "path": "%USERPROFILE%\\.nuget\\packages", "mode": "subtree", "riskLevel": "safe", "minAgeDays": 30, "strategy": "quarantine", "recommended": true },
+    { "id": "dev-cargo", "category": "Dev Cache", "title": "cargo 缓存", "path": "%USERPROFILE%\\.cargo\\registry", "mode": "subtree", "riskLevel": "cautious", "minAgeDays": 30, "strategy": "quarantine", "recommended": false },
+    { "id": "dev-maven", "category": "Dev Cache", "title": "Maven 仓库", "path": "%USERPROFILE%\\.m2\\repository", "mode": "subtree", "riskLevel": "cautious", "minAgeDays": 30, "strategy": "quarantine", "recommended": false },
+    { "id": "dev-gradle", "category": "Dev Cache", "title": "Gradle 缓存", "path": "%USERPROFILE%\\.gradle\\caches", "mode": "subtree", "riskLevel": "cautious", "minAgeDays": 30, "strategy": "quarantine", "recommended": false },
+    { "id": "dev-nuget", "category": "Dev Cache", "title": "NuGet 包缓存", "path": "%USERPROFILE%\\.nuget\\packages", "mode": "subtree", "riskLevel": "cautious", "minAgeDays": 30, "strategy": "quarantine", "recommended": false },
 
     { "id": "wu-download", "category": "Windows Update", "title": "更新下载缓存", "path": "%SystemRoot%\\SoftwareDistribution\\Download", "mode": "subtree", "riskLevel": "cautious", "strategy": "quarantine", "recommended": false },
     { "id": "cbs-logs", "category": "Windows Logs", "title": "CBS 日志", "path": "%SystemRoot%\\Logs\\CBS", "mode": "subtree", "riskLevel": "cautious", "strategy": "quarantine", "recommended": false },

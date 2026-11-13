@@ -119,12 +119,7 @@ UiHandles CreateControls(HWND parent, HINSTANCE inst) {
     h.editFileType = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP,
         0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_EDIT_FILETYPE), inst, nullptr);
-    h.lblDrives = CreateWindowExW(0, L"STATIC", L"扫描磁盘(C;D; 空=默认):",
-        WS_CHILD | WS_VISIBLE | SS_RIGHT,
-        0, 0, 0, 0, parent, nullptr, inst, nullptr);
-    h.editDrives = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-        0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_EDIT_DRIVES), inst, nullptr);
+    // v2.25: the 磁盘 edit is gone — global drive scope lives in 设置.
 
     // ---- v2.3: instant search row (hidden by default, search tab only) ----
     h.lblSearch = CreateWindowExW(0, L"STATIC", L"搜索:",
@@ -157,6 +152,11 @@ UiHandles CreateControls(HWND parent, HINSTANCE inst) {
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
         0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_BTN_ABOUT), inst, nullptr);
 
+    // ---- v2.25: 设置 (scan scope + operation shortcuts) ----
+    h.settings = CreateWindowExW(0, L"BUTTON", L"设置…",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+        0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_BTN_SETTINGS), inst, nullptr);
+
     // Use the default GUI font (Segoe UI) for all controls.
     HFONT font = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
     NONCLIENTMETRICSW ncm{ sizeof(ncm) };
@@ -167,9 +167,8 @@ UiHandles CreateControls(HWND parent, HINSTANCE inst) {
                       h.targetBtn, h.advancedChk, h.info, h.status,
                       h.lblMinSize, h.editMinSize, h.lblMinSizeUnit,
                       h.lblFileType, h.editFileType,
-                      h.lblDrives, h.editDrives,
                       h.lblSearch, h.editSearch, h.chkMatchPath,
-                      h.btnQuickFilter, h.tree, h.about }) {
+                      h.btnQuickFilter, h.tree, h.about, h.settings }) {
         SendMessageW(ctl, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
     }
 

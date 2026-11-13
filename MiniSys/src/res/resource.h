@@ -23,7 +23,8 @@
 #define IDC_EDIT_MINSIZE            2011  // min file size (MB)
 #define IDC_STATIC_MINSIZE_UNIT     2012  // "MB" label
 #define IDC_EDIT_FILETYPE           2013  // extension filter ".mp4;.mkv"
-#define IDC_EDIT_DRIVES             2014  // drive letters "C;D"
+// v2.25: IDC_EDIT_DRIVES (2014) removed — drive scope moved to the 设置
+// dialog (global, all operations). 2014 stays reserved.
 #define IDC_TREEVIEW                2015  // folder-tree TreeView
 
 // Sort buttons (LargeFiles / all scan tabs)
@@ -33,6 +34,7 @@
 // History tab
 #define IDC_BTN_EMPTY_Q             2018  // 清空隔离区
 #define IDC_BTN_ABOUT               2019  // 关于
+#define IDC_BTN_SETTINGS            2026  // v2.25: 设置（扫描范围/操作直达）
 
 // Accelerators (keyboard navigation, REVIEW P2)
 #define IDC_ACCEL_SELECTALL         2090  // Ctrl+A — toggle all rows
