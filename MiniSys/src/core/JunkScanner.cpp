@@ -165,13 +165,16 @@ bool ExpandRuleIndexed(const JunkRule& rule, const fs::path& base,
 
     auto addEntry = [&](const VolumeIndex::FileEntry& e) {
         Candidate c{&rule, e.path};
-        if (e.isDirectory) {
-            c.isFile = false;
-            c.lastWriteFiletime = e.lastWrite;
-        } else {
-            // Size is not in USN records — one attribute query per file item.
-            if (!QueryCandidate(e.path, c)) return;
-        }
+        // v2.27a (live-caught during a real cleanup): the index's
+        // lastWrite can be STALE — walk-built volumes only refresh in idle
+        // maintenance, so a directory untouched by the journal since the
+        // last walk reports an mtime days old. The irreversible-delete
+        // re-verification compares scan-time mtimes bit-for-bit (F4), and
+        // every such item then denied as "内容已被修改" (two 4 GB temp
+        // dirs measured 15 days stale). The attribute query is one
+        // GetFileAttributesExW per item — files already paid it for their
+        // size; directories now pay it for an authoritative mtime.
+        if (!QueryCandidate(e.path, c)) return;
         if (PassesAgeFilter(rule, c)) out.push_back(std::move(c));
     };
 
