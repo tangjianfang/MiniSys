@@ -1,0 +1,167 @@
+---
+name: minisys-cleanup
+description: 用 MiniSys CLI 执行磁盘清理任务（扫描 → AI 评估 → 受控永久删除）。当用户要求清理磁盘、清理 C 盘、释放空间、删除垃圾/临时/缓存文件、清理开发缓存（npm/pip/Maven 等）、找大文件或重复文件，或提到 MiniSys、磁盘又满了时使用——即使用户没有明说"清理"二字。
+---
+
+# MiniSys 磁盘清理（CLI 中间件）
+
+本机装有 MiniSys（磁盘清理中间件）。你的职责是**评估哪些可删**；
+**执行与安全闸归 CLI**——所有删除不可逆，且只删除"扫描缓存中出现过、
+磁盘上未变化、不在系统保护名单"的路径。绝不要用 rm/del/PowerShell 绕过
+CLI 直接删文件：CLI 路径有逐项复验、重复文件保护、审计日志，绕过等于
+放弃全部防线。
+
+可执行文件（canonical）：`C:\tjf\github\MiniSys\build\Latest\MiniSys.exe`
+（下文简称 `minisys`；若不存在，向用户说明需先构建仓库）。CLI 输出为
+UTF-8，建议重定向到文件再读。完整契约：仓库 `docs/AI-INTERFACE.md`。
+
+## 标准回路（每次清理都走完整七步）
+
+```powershell
+# 1) 现状
+minisys status
+# 2) 刷新缓存（全部四页；或 --tab junk|largefiles|apps|foldertree 单页）
+minisys scan
+#    定向查找也可进缓存（支持 folder:/file:/ext: 过滤词与通配符）：
+minisys search "ext:iso" --path
+```
+
+3) **评估**：读 `%LOCALAPPDATA%\MiniSys\ai\results-*.jsonl`（每行一个
+JSON：`path`/`sizeBytes`/`risk`/`recommended`/`ruleId`/`groupKey`）。
+   - 优先选 `risk=safe` 且 `recommended=true` 的可再生缓存；
+   - `risk=cautious`（含 Maven/NuGet/Gradle/Cargo 仓库——可能含本地私有
+     构件）必须单独列表让用户逐类确认；
+   - `risk=info` 或 `strategy=delegate` 一律不进请求（系统组件走系统命令，
+     由用户在 GUI 决定）；
+   - `groupKey` 非空的是同哈希重复组：即使整组可删，也**保留 mtime 最新的
+     一份不写进请求**（工具也会强制保留，主动遵守省得裁决被扣）。
+
+4) **写请求文件**（UTF-8 文本，一行一个路径，只写缓存里存在的路径，
+   `#` 注释）：
+
+```
+# C:\Users\x\AppData\Local\Temp\setup123
+```
+
+5) **演练**（绝不跳过）：
+
+```powershell
+minisys delete C:\path\to\request.txt --dry-run
+```
+
+6) **核对报告** `%LOCALAPPDATA%\MiniSys\ai\ai-delete-report.jsonl`：
+   - `SKIPPED_CHANGED` → 文件在扫描后被改过，重新 `scan` 再评，不要硬塞；
+   - `SKIPPED_NOT_IN_CACHE` / `SKIPPED_PROTECTED` → 正常防线，向用户说明；
+   - `FAILED` → 多为文件占用，告知用户关闭相关程序后重试；
+   - 有非预期裁决时回到第 3 步，不要带着疑问执行。
+
+7) **输出审核报表，等用户选择后执行**（2026-11-14 修订——**不再直接删除**）：
+   **所有类别（包括 risk=safe）一律先生成编号报表让用户勾选**，用户明确
+   列出要删的编号后才写 request 文件 → dry-run → 核对报告 → 执行 → status。
+   原因：不是所有 AI 智能体都有同等安全机制，"工具侧安全闸 + 用户人工
+   确认"双保险缺一不可。
+
+   报表格式（2026-11-14 起 = **HTML**，写到桌面 `%USERPROFILE%\Desktop\*.html`
+   并在对话中给摘要）：
+   - 生成：`python -I scripts/report_html.py --title "..." --out "桌面\xxx.html"
+     --audit <audit.tsv>`（支持 deep_dir_audit / build_tree_audit 的原生 TSV，
+     自动按 type 分组；自定义分组把首列改成组标签即可）
+   - 每行：**勾选框 + 大小 + 文件数 + 最后修改 + 风险评估 + `file:///` 链接
+     （点击直接在资源管理器打开对应文件夹/文件）**
+   - 风险模型（🟢低/🟡中/🔴高，report_html.py `risk_for`）：.vs/ipch/obj=
+     低（自动重建）；coverage=中（需重跑测试）；vcpkg buildtrees 大于
+     100MB=中（重编第三方库）；Release 配置近 30 天且大于 50MB=中（可能
+     含交付二进制）；大于 500MB=中（重建耗时）；14 天内活跃=高（打断开发）。
+     风险只做参考，删除与否以用户勾选为准。
+   - 分组「全选/全不选」、已选项数与体积实时合计、**「导出删除请求文件」
+     按钮**——用户勾选后导出 request .txt，交给 AI 走 dry-run + 执行
+   - [SYS] 系统保护区灰色不可选；npm 依赖路径已被 audit 脚本排除
+   - 无 HTML 环境时退化为 Markdown 编号表；用户没点名的项绝不动
+
+```powershell
+minisys delete C:\path\to\request.txt --dry-run
+minisys delete C:\path\to\request.txt
+minisys status
+```
+
+## 默认全盘流程（2026-11-14 修订版）
+
+用户说"清理/扫描/深挖垃圾"时：
+`status → scan（全部页）→ 评估 → 生成编号审核报表 → 停下等用户选择 →
+按选择 dry-run + 执行 → status 复核 → 表格汇报`。
+**任何情况下都不跳过用户确认直接删除——包括 safe 级、包括用户说过
+"直接删"的历史授权（以本条最新修订为准）。**
+
+## 缓存外路径的删除通道（2026-11-14 审计修订，唯一合法方式）
+
+构建树等路径不在 MiniSys CLI 扫描缓存里，CLI 会拒删（NOT_IN_CACHE）。
+**禁止再用裸 python/rmtree/PowerShell 直接删**（无复验无审计无产物闸，
+  npm debug 包误删事故即发生于此）。一律走：
+```
+python -I scripts/safe_delete.py --audit <audit.tsv> --request <req.txt>   # dry-run
+python -I scripts/safe_delete.py --audit <audit.tsv> --request <req.txt> --execute
+```
+它强制：①路径必须出自指定 audit 清单（防幻觉）②目录含产物→拒绝
+③npm/系统保护区→拒绝 ④只读属性自动清、锁定项记 FAILED 不硬杀
+⑤逐项裁决写 `%LOCALAPPDATA%\MiniSys\ai\manual-deletes.jsonl` 审计日志。
+HTML 报表导出的 request 同样适用此通道。
+
+## MiniSys 缓存之外的清理（同样只删可再生内容）
+
+- **构建产物 debug/build/target/out 目录**：用本 skill 自带脚本
+  `scripts/deep_dir_audit.py`（单遍全盘走查，输出 体积/文件数/最后活动时间/
+  [SYS]/[MIXED-含产物] 标记 的审核清单）分级：>90 天未动为候选，30 天内
+  默认保留（在调试）。**[MIXED-含产物] 行（目录里有 exe/dll/lib）在报表中
+  禁选——整目录删会连带产物；这类目录改用 build_tree_audit 区分中间产物
+  与产物后逐文件处理。**
+  **铁律：node_modules / .pnpm / npm-cache / yarn 缓存路径下名为 debug 的
+  目录 = npm 的 debug 日志库（依赖本体，42KB 级 .js），不是构建目录——
+  脚本已自动排除；任何人工审核也必须排除（2026-11-13 曾因此误删 85 个并
+  花同样精力修复）。工具自带目录（Ghidra\Debug 等）同理保留。**
+- **VS/CMake 构建树**：`scripts/build_tree_audit.py` v4（识别 ①含
+  CMakeCache.txt 的 CMake 树 ②x64/x86/Win32 等平台目录且父有
+  .sln/.vcxproj ③.vs/ipch/obj）。**白名单制（2026-11-14 审计修订）**：
+  只有白名单内的中间产物可删——纯中间目录（CMakeFiles/.vs/ipch/obj/*.dir
+  且扫描确认零产物）+ 中间文件扩展名（.obj/.o/.pch/.ipch/.ilk/.idb/
+  .iobj/.ipdb/.res/.tlog/.ninja 等）+ CMakeCache.txt；**其余一切默认保留**
+  （未知扩展名、随 exe 发布的字体/配置/资源、.pdb/.exp/.map 等符号——
+  历史版本曾把"非产物扩展名"当中间产物，assets 字体进过可删清单，已修）。
+  产物(.exe/.dll/.lib/...)单列 product 行永不入清单。
+  **已知缺口**：工程标记在祖辈目录的 MSBuild 形态（`工程\x64\Release` 而
+  .sln 在上一级）会漏检——审核时对用户点名的路径单独核查。
+- **缓存体积速查**：`scripts/cache_sizes.py`（只读，列出全部已知缓存位置
+  的大小，含"勿删"项供对照）。
+- **包管理器缓存用官方命令**：`npm cache clean --force`、
+  `yarn cache clean`、`dotnet nuget locals all --clear`、`pip cache purge`、
+  `pnpm store prune`。
+- **VS Code 缓存**（`%APPDATA%\Code` 下 Cache/CachedData/CachedExtensionVSIXs/
+  Crashpad/GPUCache，以及扩展目录孤儿）：官方口径可再生，可删；扩展本体
+  用 `code --uninstall-extension`，注册表没有的孤儿目录才直接删。
+- **NVIDIA DXCache/GLCache、CrashDumps、Chrome 各 Profile 的
+  Cache/Code Cache/GPUCache/Service Worker**：可再生，可删。
+- **禁止**：VS 安装包缓存（`ProgramData\Microsoft\VisualStudio\Packages`）、
+  `C:\Windows\Installer`、注册表、`~/.cargo` 本体——官方明确不可删。
+
+## 退出码与常见情况
+
+| 码 | 含义 | 处理 |
+|---|---|---|
+| 3 | GUI 实例正在运行 | 让用户关掉，或 scan/search 加 `-takeover` 自动接管 |
+| 4 | 缓存为空 | 先 `minisys scan` |
+| 2 | 有 FAILED | 读报告逐项解释，别整体重试 |
+
+## 汇报与报表纪律
+
+- 评估/审核结果**必须落成文件**（桌面 `*.html` 报表；无 HTML 环境退化
+  为 `*.md`）并在对话中给摘要——用户要能离开对话慢慢看。
+- 灰色禁选行 = 系统保护区 / 产物 / 含产物整目录；这些行连"用户点名"
+  也应先解释风险再由用户坚持。
+- 报表编号在用户确认前保持稳定（不要中途重新排序换号）。
+- 执行后逐项汇报裁决（DELETED/SKIPPED_*），失败项解释原因，不重试被锁
+  文件、不硬杀进程。
+
+## 汇报格式
+
+执行后用表格汇报：路径 | 大小 | risk | 裁决（DELETED/SKIPPED_*），末行给
+总量（"共释放 X，跳过 Y"）。评估阶段给分类汇总（"安全缓存 A GB /
+需确认 B GB"），不要贴上千行原始 JSON。
