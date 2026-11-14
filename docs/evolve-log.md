@@ -165,3 +165,27 @@ esults-<tab>.jsonl
   与时间/磁盘剩余(AiCache::StatusText);scan/search 支持 -takeover 自动接管。
 - docs/AI-INTERFACE.md §2/§5 改写为命令行参考与新工作流。
 - 实测:status/scan --tab junk/search "ext:pdb" 全链路通过。
+
+## Round 6 — 2026-11-14 下午(v2.28):双线合并(远端 497dd06 × 本地 v2.27a)
+
+**背景**:发现远端 master 存在另一条 10-30 推送的开发线(扫描盘选择器/·git 保护/
+双重确认/布局自检,-hidden 1462 行),与本地 v2.25-v2.27a(永久删除/AI 中间件/CLI/
+设置菜单)在同批文件分叉。先把本地 4 提交推到备份分支 ai-middleware-v2.27,再合并。
+
+### 合并要点(10 文件冲突,全部语义解决)
+
+- **扫描盘统一**:远端"扫描盘 ▾"弹窗选择器(TabPresenter::ScanDrives 内存态 +
+  settings.scanDrives)与本地"设置"对话框(scopeDrives+额外路径)双 UI 共存;
+  SaveSettings 两键同写,读取统一走 Scope(scopeDrives→scanDrives→legacy),
+  OnSettings 先同步内存态再保存,两个入口永不分叉。
+- **OnExecute 双保护叠加**:F1 重复组扣留(v2.25)+ DropSameDrive 同盘迁移排除(v2.26)
+  + IsGuarded 仓库数据二次确认(v2.26)+ 永久删除恒警示(v2.25)。
+- **main.cpp**:-selftest 自检(独立互斥体)并入 CLI 分发器之后。
+- **文案融合**:大文件/文件夹分析描述同时含范围指引与 .git 保护提示。
+- 版本统一 v2.28;largeFilesDrives 键收编(scanDrives 内部兼容旧键)。
+
+### 验证
+
+- 构建 Release x64 通过;**167 项测试 165 通过 + 2 跳过**(跳过=需第二块物理盘)。
+- `-selftest` 布局自检 exit 0;CLI status 正常(v2.28 build 141)。
+- 提交合并至 master 并推送;备份分支 ai-middleware-v2.27 保留。

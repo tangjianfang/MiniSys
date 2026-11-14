@@ -21,11 +21,13 @@ bool g_testOverride = false;
 std::wstring NormalizedSelection() {
     if (g_testOverride) return g_testDrives;
     Settings s = Settings::Load();
+    // v2.28 merge: ONE source of truth with legacy fallbacks —
+    // scopeDrives (设置 dialog) → scanDrives (扫描盘 picker; Settings::Load
+    // itself folds the pre-v2.25 largeFilesDrives key into scanDrives).
+    // Both UIs write the SAME value into both keys (SaveSettings), so in
+    // practice only the first non-empty key matters.
     if (!s.scopeDrives.empty()) return s.scopeDrives;
-    // v2.25 migration: the old LargeFiles-only drive filter carries over
-    // as the initial global scope so nobody's restriction silently
-    // widens to all disks.
-    return s.largeFilesDrives;
+    return s.scanDrives;
 }
 
 std::vector<wchar_t> SelectedLetters() {
