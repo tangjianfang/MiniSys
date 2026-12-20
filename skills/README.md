@@ -12,6 +12,9 @@
   `hints`、`installedDays`：能否静默、是否建议保留、是否在运行、有无服务/驱动/自启）。
   AI 据此给建议、指出风险；卸载本身在 MiniSys 界面「软件清单」页逐项确认，
   **CLI 没有 `uninstall`，`delete` 也不接受软件清单**。
+- **包与扩展、日期来源**（v2.31，只读）：清单还列运行时安装的包与扩展（npm 等全局包、
+  pip 包、VS Code 扩展、浏览器扩展）；安装日期带来源，「≈」是参考值。界面里可卸载
+  npm 包与 VS Code 扩展，静默卸载有进度条。
 
 含安全审计（AUDIT-*.md）与 5 个实测脚本：
 deep_dir_audit / build_tree_audit / report_html / cache_sizes / safe_delete。

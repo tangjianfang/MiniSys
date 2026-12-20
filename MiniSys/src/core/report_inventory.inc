@@ -25,6 +25,7 @@ function visibleInventoryRows() {
     if (cat && e.category !== cat) continue;
     // The search also matches the 分类 label and the 参考 tags (v2.30).
     if (q && (e.name + ' ' + (e.publisher || '') + ' ' + (e.version || '') + ' ' + (e.location || '') +
+              ' ' + (e.description || '') +
               ' ' + (e.categoryLabel || '') + ' ' + hintText(e)).toLowerCase().indexOf(q) < 0) continue;
     out.push(e);
   }
@@ -64,17 +65,28 @@ function renderInventoryTable() {
     if (e.isUpdate) flags.push('更新');
     if (e.isJunction) flags.push('已迁移（Junction）');
     if (flags.length) td.appendChild(el('div', 'note', flags.join(' · ')));
+    // v2.31: what the package manager says (first line only: the id, the summary), 100 characters at most.
+    if (e.description) {
+      var said = e.description.split('\n')[0];
+      td.appendChild(el('div', 'note', said.length > 100 ? said.slice(0, 99) + '\u2026' : said));
+    }
     tr.appendChild(td);
     tr.appendChild(el('td', 'mono nowrap', e.version || '—'));
     tr.appendChild(el('td', null, e.publisher || ''));
     tr.appendChild(el('td', 'num', sizeText(e.sizeBytes, e.sizeSource)));
-    tr.appendChild(el('td', 'nowrap', e.installDate || ''));
-    tr.appendChild(el('td', null, sourceText(e.sources)));
+    // v2.31: a fallback date (the install folder's creation, the key's last write) is marked ≈.
+    var dateApprox = e.installDateSource === 'folder' || e.installDateSource === 'registryKey';
+    var dateTd = el('td', 'nowrap' + (dateApprox ? ' approx' : ''), (dateApprox && e.installDate ? '≈ ' : '') + (e.installDate || ''));
+    if (e.dateNote) dateTd.title = e.dateNote;
+    tr.appendChild(dateTd);
+    tr.appendChild(el('td', 'nowrap', sourceText(e.sources)));
     // v2.30: how it can be uninstalled, and the reference tags of the scan day.
     tr.appendChild(el('td', 'nowrap', e.uninstall || '—'));
     td = el('td', 'hints');
     if (e.hints && e.hints.length) {
-      for (i = 0; i < e.hints.length; i++) td.appendChild(el('span', 'tag', e.hints[i]));
+      // Its own counter: this loop once reused `i`, the row's, and the table
+      // never got past a row that had tags (every row has, after a scan).
+      for (var k = 0; k < e.hints.length; k++) td.appendChild(el('span', 'tag', e.hints[k]));
     } else {
       td.textContent = '—';
     }
@@ -103,10 +115,14 @@ function renderInventory() {
     box.appendChild(el('div', 'l', label));
     kpis.appendChild(box);
   }
-  kpi(s.total, '已安装软件（项）');
+  // v2.31: packages and extensions installed at run time are counted apart from the programs.
+  kpi(String((s.total || 0) - (s.components || 0)), '已安装软件（项）');
   kpi(fmtBytes(s.totalBytes), '体积合计（≈ 为估算，其余为实测）');
-  kpi((s.arp || 0) + ' / ' + (s.appx || 0), '传统程序 / 商店应用');
+  kpi((s.arp || 0) + ' / ' + (s.appx || 0) + (s.components ? ' / ' + s.components : ''),
+      s.components ? '程序 / 商店 / 包与扩展' : '传统程序 / 商店应用');
   kpi(s.uncategorized || 0, '未分类（在软件清单页右键归类）', (s.uncategorized || 0) > 0);
+  // The packages' size is the programs' alone otherwise.
+  if (s.components) kpi(fmtBytes(s.componentBytes || 0), '包与扩展体积');
   app.appendChild(kpis);
 
   var cats = s.byCategory || [];
@@ -154,7 +170,7 @@ function renderInventory() {
   var controls = el('div', 'controls');
   searchBox = el('input');
   searchBox.type = 'search';
-  searchBox.placeholder = '搜索名称 / 发布者 / 安装位置';
+  searchBox.placeholder = '搜索名称 / 发布者 / 说明 / 安装位置';
   searchBox.value = state.query;
   searchBox.oninput = function () { state.query = this.value.toLowerCase(); renderInventoryTable(); };
   var catSel = el('select');
@@ -164,11 +180,11 @@ function renderInventory() {
   catSel.onchange = function () { state.category = this.value; renderInventoryTable(); };
   controls.appendChild(searchBox);
   controls.appendChild(catSel);
-  controls.appendChild(el('span', 'note', '“≈”表示体积来自注册表登记的估算值，其余为磁盘实测'));
+  controls.appendChild(el('span', 'note', '体积的“≈”是登记值：注册表登记的估算值，或 Python 包安装记录（RECORD）里各文件大小的合计；其余为磁盘实测。安装日期的“≈”来自安装目录的创建时间或注册表项的写入时间'));
   app.appendChild(controls);
   app.appendChild(tableHost);
   renderInventoryTable();
-  app.appendChild(el('p', 'foot', '清单来源：注册表 Uninstall 项（64 位 / 32 位 / 当前用户）与当前用户的商店应用（MSIX）。隐藏的系统组件未计入。'));
+  app.appendChild(el('p', 'foot', '清单来源：注册表 Uninstall 项（64 位 / 32 位 / 当前用户）、当前用户的商店应用（MSIX），以及运行时安装的包与扩展（VS Code 扩展目录、各包管理器的全局目录、各 Python 的 site-packages 与 uv 工具、浏览器的用户配置）。隐藏的系统组件未计入。'));
 }
 
 function render() {

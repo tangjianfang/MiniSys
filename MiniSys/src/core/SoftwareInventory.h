@@ -26,13 +26,30 @@ class Json;
 // SystemComponent=1 entries and packages without an app entry are components
 // and need Config::includeHidden.
 
-enum class SoftwareSource { Arp64 = 0, Arp32 = 1, ArpUser = 2, Appx = 3 };
+enum class SoftwareSource {
+    Arp64 = 0, Arp32 = 1, ArpUser = 2, Appx = 3,
+    // v2.31 (docs/DESIGN-v2.31-install-dates-and-components.md): installed at
+    // run time — no installer, no Uninstall key.
+    VscodeExt = 4, NpmGlobal = 5, PnpmGlobal = 6, YarnGlobal = 7, BunGlobal = 8,
+    PythonPkg = 9, UvTool = 10, BrowserExt = 11,
+};
 enum class SizeSource { Unknown = 0, Estimated = 1, Measured = 2 };
+
+// v2.31: where the date shown in the 安装日期 column comes from. Only the
+// registry's InstallDate and the package's own install time are exact; the
+// other two are marked "≈" everywhere they are shown.
+enum class InstallDateSource {
+    None = 0,
+    Registered,     // InstallDate in the Uninstall key (Windows Installer: last serviced)
+    Package,        // MSIX Package.InstalledDate, or the manager's own install timestamp
+    FolderCreated,  // the install folder was created that day
+    RegistryKey,    // the Uninstall key was last written that day (= install, or the latest update)
+};
 
 // v2.30 (docs/DESIGN-v2.30-software-uninstall.md): how an entry can be
 // uninstalled — decided by SoftwareUninstall::BuildPlan, stored here so every
 // serializer and the report read it without touching the disk again.
-enum class UninstallMethod { None = 0, Msi, InnoSetup, Quiet, Vendor, Store };
+enum class UninstallMethod { None = 0, Msi, InnoSetup, Quiet, Vendor, Store, Npm, Vscode };
 
 // v2.30: what the entry's Uninstall registry key says about removing it. Read
 // by the scan; never written back.
@@ -48,6 +65,10 @@ struct UninstallInfo {
     bool innoSetup = false;        // subkey name ends in "_is1" — Inno Setup's AppId suffix
     bool noRemove = false;         // NoRemove=1 (ARPNOREMOVE): Windows offers no Remove either
     bool userScope = false;        // registered under HKCU only (a per-user install)
+    // v2.31
+    std::wstring keyWriteDate;     // the day the Uninstall key was last written, "yyyy-MM-dd"
+    std::wstring componentId;      // runtime components: the id the manager's command takes
+    std::wstring verifyPath;       // runtime components: the folder that must disappear on uninstall
 };
 
 // v2.30: the machine as it was while the scan ran. Volatile, so it stays out
@@ -72,6 +93,8 @@ struct SoftwareEntry {
     std::wstring category;       // category id ("dev", "u_我的工具", "other")
     std::wstring installLocation;
     std::wstring installDate;    // "yyyy-MM-dd", "" when unknown or unparseable
+    InstallDateSource installDateSource = InstallDateSource::None;   // v2.31
+    std::wstring description;    // v2.31: what the package manager says the component is
     std::wstring urlInfo;        // URLInfoAbout — where to get the product
     std::wstring reparseTarget;  // install location is a junction (MiniSys 迁移) → its target
     std::vector<SoftwareSource> sources;
@@ -123,10 +146,12 @@ struct InventorySnapshot {
     std::map<std::wstring, std::wstring> categories;    // id → label (incl. the user's custom ones)
     size_t arpCount = 0;                                // entries registered in any Uninstall root
     size_t appxCount = 0;                               // entries that are MSIX packages
+    size_t componentCount = 0;                          // v2.31: packages and extensions installed at run time
+    unsigned long long componentBytes = 0;              // v2.31: their measured size (not in totalBytes)
     size_t uncategorized = 0;
-    unsigned long long totalBytes = 0;
-    std::vector<CategoryCount> byCategory;              // count, descending
-    std::vector<CategoryCount> topPublishers;           // count, descending
+    unsigned long long totalBytes = 0;                  // programs and store apps only
+    std::vector<CategoryCount> byCategory;              // count, descending (components included)
+    std::vector<CategoryCount> topPublishers;           // count, descending (programs only)
     std::wstring generatedAt;                           // "yyyy-MM-dd HH:mm:ss"
     std::wstring toolVersion;                           // "v2.29 build 143"
 };
@@ -135,10 +160,32 @@ struct InventoryConfig {
     bool includeHidden = false;   // SystemComponent entries, packages without an app entry
     bool includeAppx = true;      // enumerate MSIX packages (~1 s)
     bool collectRuntime = true;   // v2.30: processes, services, autostart, app data → hint tags
+    bool includeComponents = true;// v2.31: VS Code extensions, global packages, browser extensions
     std::wstring toolVersion;
 };
 
 namespace SoftwareInventory {
+
+// v2.31: the four categories of runtime components (ids, as stored).
+extern const wchar_t* const kCatVscodeExt;
+extern const wchar_t* const kCatNodePkg;
+extern const wchar_t* const kCatPyPkg;
+extern const wchar_t* const kCatBrowserExt;
+
+// True for a package or extension installed at run time (any v2.31 source).
+bool IsComponent(const SoftwareEntry& e);
+bool IsComponentSource(SoftwareSource s);
+// True for one of the four categories such components are filed under.
+inline bool IsComponentCategory(const std::wstring& categoryId) {
+    return categoryId == kCatVscodeExt || categoryId == kCatNodePkg || categoryId == kCatPyPkg ||
+           categoryId == kCatBrowserExt;
+}
+
+// "registered" / "package" / "folder" / "registryKey" — the JSON spelling.
+const wchar_t* DateSourceKey(InstallDateSource s);
+// "注册表登记的安装日期" and friends — what the detail dialog prints.
+std::wstring DateSourceLabel(InstallDateSource s);
+InstallDateSource ParseDateSource(const std::wstring& key);
 
 // ---- identity ----------------------------------------------------------------
 // Lowercases `name` and drops what separates VERSIONS of one product, so the

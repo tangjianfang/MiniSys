@@ -19,6 +19,11 @@ std::wstring SourceLabel(const std::wstring& sources) {
     static const std::pair<const wchar_t*, const wchar_t*> kMap[] = {
         { L"Arp64", L"系统(64位)" }, { L"Arp32", L"系统(32位)" },
         { L"ArpUser", L"当前用户" }, { L"Appx", L"商店应用" },
+        // v2.31: packages and extensions installed at run time
+        { L"VscodeExt", L"VS Code 扩展" }, { L"NpmGlobal", L"npm 全局" },
+        { L"PnpmGlobal", L"pnpm 全局" }, { L"YarnGlobal", L"yarn 全局" },
+        { L"BunGlobal", L"bun 全局" }, { L"PythonPkg", L"Python 包" },
+        { L"UvTool", L"uv 工具" }, { L"BrowserExt", L"浏览器扩展" },
     };
     const std::wstring list = L"," + sources + L",";
     std::wstring out;
@@ -53,9 +58,11 @@ SoftwarePresenter::SoftwarePresenter(UiHandles ui)
 const std::vector<std::pair<const wchar_t*, int>>& SoftwarePresenter::Columns() {
     // v2.30: 参考 added (the first three hint tags); the older columns gave
     // up a little width so the eight still fit a default-sized window.
+    // v2.31: 安装日期 grew by the "≈" of a fallback date, 分类 by the longer
+    // names of the package categories ("Node 全局包").
     static const std::vector<std::pair<const wchar_t*, int>> kCols = {
-        { L"分类", 100 }, { L"名称", 222 }, { L"版本", 104 }, { L"发布者", 150 },
-        { L"大小", 84 },  { L"安装日期", 96 }, { L"来源", 96 }, { L"参考", 224 },
+        { L"分类", 108 }, { L"名称", 216 }, { L"版本", 104 }, { L"发布者", 144 },
+        { L"大小", 84 },   { L"安装日期", 104 }, { L"来源", 96 }, { L"参考", 204 },
     };
     return kCols;
 }
@@ -206,9 +213,10 @@ std::wstring SoftwarePresenter::CellText(const ScanItem& it, int col) const {
         case 3:  return it.publisher;
         case 4:  return it.sizeBytes ? FormatSize(it.sizeBytes) : std::wstring(L"—");
         case 5:  {
-            // Same dash as an unknown version or size.
+            // Same dash as an unknown version or size. A fallback date
+            // (v2.31: the folder's creation or the key's last write) gets "≈".
             const std::wstring d = DateText(it.createTime);
-            return d.empty() ? std::wstring(L"—") : d;
+            return d.empty() ? std::wstring(L"—") : (it.dateApprox ? L"≈ " : L"") + d;
         }
         case 7:  return HintsCell(it.hints);
         default: return SourceLabel(it.sources);

@@ -119,6 +119,7 @@
     <ClCompile Include="src\core\SoftwareScanner.cpp" />
     <ClCompile Include="src\core\SoftwareCompare.cpp" />
     <ClCompile Include="src\core\SoftwareSignals.cpp" />
+    <ClCompile Include="src\core\SoftwareComponents.cpp" />
     <ClCompile Include="src\core\SoftwareUninstall.cpp" />
     <ClCompile Include="src\platform\SystemSignals.cpp" />
     <ClCompile Include="src\core\ReportHtml.cpp" />
@@ -189,6 +190,7 @@
     <ClInclude Include="src\core\SoftwareScanner.h" />
     <ClInclude Include="src\core\SoftwareCompare.h" />
     <ClInclude Include="src\core\SoftwareSignals.h" />
+    <ClInclude Include="src\core\SoftwareComponents.h" />
     <ClInclude Include="src\core\SoftwareUninstall.h" />
     <ClInclude Include="src\core\ReportHtml.h" />
     <ClInclude Include="src\platform\AppxPackages.h" />
@@ -219,6 +221,7 @@
     <ClInclude Include="src\util\Json.h" />
     <ClInclude Include="src\util\PathUtils.h" />
     <ClInclude Include="src\util\StringUtils.h" />
+    <ClInclude Include="src\util\Parallel.h" />
     <ClInclude Include="src\util\DirSizeCache.h" />
     <ClInclude Include="src\util\FastWalk.h" />
     <ClInclude Include="src\ui\UiHandles.h" />

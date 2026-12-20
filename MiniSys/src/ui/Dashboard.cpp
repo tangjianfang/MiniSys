@@ -128,13 +128,9 @@ Model Build(const std::vector<ScanItem>& rows, const std::wstring& activeCategor
             : L"点「扫描」读取本机已安装软件 —— 这是只读清单，不会删除或修改任何东西";
         return m;
     }
-    unsigned long long bytes = 0, arp = 0, appx = 0, other = 0;
+    unsigned long long bytes = 0, arp = 0, appx = 0, other = 0, components = 0;
     std::map<std::wstring, Bar> byCat;
     for (const auto& it : rows) {
-        bytes += it.sizeBytes;
-        const bool isAppx = it.sources.find(L"Appx") != std::wstring::npos;
-        if (isAppx) ++appx;
-        if (it.sources.find(L"Arp") != std::wstring::npos) ++arp;
         Bar& b = byCat[it.category];
         b.id = it.category;
         b.label = SoftwareInventory::CategoryLabel(it.category);
@@ -142,6 +138,16 @@ Model Build(const std::vector<ScanItem>& rows, const std::wstring& activeCategor
         b.bytes += it.sizeBytes;
         m.barMaxBytes = std::max(m.barMaxBytes, b.bytes);
         if (it.category == L"other") ++other;
+        // v2.31: packages and extensions installed at run time are in the
+        // bars, but not in "已安装软件" or its size: they are not programs.
+        if (SoftwareInventory::IsComponentCategory(it.category)) {
+            ++components;
+            continue;
+        }
+        bytes += it.sizeBytes;
+        const bool isAppx = it.sources.find(L"Appx") != std::wstring::npos;
+        if (isAppx) ++appx;
+        if (it.sources.find(L"Arp") != std::wstring::npos) ++arp;
     }
     // Largest first; ties keep the category table's own order.
     std::vector<Bar> bars;
@@ -166,10 +172,17 @@ Model Build(const std::vector<ScanItem>& rows, const std::wstring& activeCategor
         bars.resize(kMaxBars);
     }
     m.bars = std::move(bars);
-    m.tiles.push_back(Tile{ std::to_wstring(rows.size()), L"已安装软件（项）", L"" });
+    m.tiles.push_back(Tile{ std::to_wstring(rows.size() - components), L"已安装软件（项）", L"" });
     m.tiles.push_back(Tile{ FormatSize(bytes), L"体积合计（估算 + 实测）", L"" });
-    m.tiles.push_back(Tile{ std::to_wstring(arp) + L" / " + std::to_wstring(appx),
-                            L"传统程序 / 商店应用", L"" });
+    if (components) {
+        // The third number is the packages and extensions, counted apart above.
+        m.tiles.push_back(Tile{ std::to_wstring(arp) + L" / " + std::to_wstring(appx) + L" / " +
+                                    std::to_wstring(components),
+                                L"程序 / 商店 / 包与扩展", L"" });
+    } else {
+        m.tiles.push_back(Tile{ std::to_wstring(arp) + L" / " + std::to_wstring(appx),
+                                L"传统程序 / 商店应用", L"" });
+    }
     m.tiles.push_back(Tile{ std::to_wstring(other), L"未分类（点此只看）", L"other" });
     return m;
 }

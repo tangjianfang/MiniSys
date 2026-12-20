@@ -16,14 +16,127 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <thread>
+
+namespace fs = std::filesystem;
 
 namespace minisys {
 namespace SoftwareUninstall {
 
 namespace {
 
+// ---- v2.31: runtime components ------------------------------------------------------
+// Two of them are removed through the manager's own documented command; the
+// rest only get that command spelled out, because MiniSys must not be the one
+// to break a dependency chain a package manager does not check either.
+
+std::wstring EnvOr(const wchar_t* name, const wchar_t* fallback) {
+    const DWORD n = GetEnvironmentVariableW(name, nullptr, 0);
+    if (n == 0) return fallback;
+    std::wstring v(n, L'\0');
+    GetEnvironmentVariableW(name, v.data(), n);
+    v.resize(n - 1);
+    return v;
+}
+
+std::wstring ComSpecPath() {
+    std::wstring cmd = EnvOr(L"ComSpec", L"");
+    if (cmd.empty()) {
+        wchar_t sys[MAX_PATH] = {};
+        const UINT n = GetSystemDirectoryW(sys, MAX_PATH);
+        cmd = (n > 0 && n < MAX_PATH ? std::wstring(sys, n) : std::wstring(L"C:\\Windows\\System32")) + L"\\cmd.exe";
+    }
+    return cmd;
+}
+
+// "code.cmd" (or "code-insiders.cmd") of the VS Code that owns the extension:
+// a per-user setup (under %LOCALAPPDATA%\Programs), a system setup, then
+// whatever the PATH holds.
+std::wstring VscodeCommand(const SoftwareEntry& e, const Env& env) {
+    const bool insiders = ToLower(e.installLocation).find(L"\\.vscode-insiders\\") != std::wstring::npos;
+    const wchar_t* cmd = insiders ? L"code-insiders.cmd" : L"code.cmd";
+    const wchar_t* folder = insiders ? L"Microsoft VS Code Insiders" : L"Microsoft VS Code";
+    for (const wchar_t* name : { L"LOCALAPPDATA", L"ProgramFiles", L"ProgramFiles(x86)" }) {
+        const std::wstring base = EnvOr(name, L"");
+        if (base.empty()) continue;
+        std::wstring full;
+        const std::wstring tail = L"\\" + std::wstring(folder) + L"\\bin\\" + cmd;
+        if (IEquals(name, L"LOCALAPPDATA") && env.resolve(base + L"\\Programs" + tail, full)) return full;
+        if (env.resolve(base + tail, full)) return full;
+    }
+    std::wstring full;
+    return env.onPath && env.onPath(cmd, full) ? full : std::wstring();
+}
+
+// The documented way to remove the component by hand; "" when there is none.
+std::wstring ManualRemoveCommand(SoftwareSource src, const SoftwareEntry& e) {
+    switch (src) {
+        case SoftwareSource::PnpmGlobal: return L"pnpm remove -g " + e.name;
+        case SoftwareSource::YarnGlobal: return L"yarn global remove " + e.name;
+        case SoftwareSource::BunGlobal:  return L"bun remove -g " + e.name;
+        case SoftwareSource::PythonPkg:  return L"python -m pip uninstall " + e.name;
+        case SoftwareSource::UvTool:     return L"uv tool uninstall " + e.name;
+        default:                         return {};
+    }
+}
+
+Plan ComponentPlan(const SoftwareEntry& e, Plan p, const Env& env) {
+    const SoftwareSource src = e.sources.empty() ? SoftwareSource::Arp64 : e.sources.front();
+    // A component has no key: its folder on disk is the registration that
+    // must disappear. (The tests caught a plan that left this empty — the run
+    // then "succeeded" the moment the command started.)
+    if (!e.uninstall.verifyPath.empty()) p.verifyPath = e.uninstall.verifyPath;
+    else if (!e.installLocation.empty()) p.verifyPath = e.installLocation;
+    if (src == SoftwareSource::NpmGlobal) {
+        // "npm uninstall [<@scope>/]<pkg>", -g for the global folder. The
+        // command is found here, not left to the hidden cmd.exe: "not
+        // recognized" would only show as a folder that is still there.
+        std::wstring npm;
+        if (!env.onPath || !env.onPath(L"npm.cmd", npm)) {
+            p.blockReason = L"找不到 npm 命令（npm.cmd 不在 PATH 里）——请确认 Node.js 已安装，或手动运行：npm uninstall -g " +
+                            e.name;
+            p.recommended = false;
+            return p;
+        }
+        p.method = Method::Npm;
+        p.canSilent = p.silent = true;
+        p.file = ComSpecPath();
+        p.args = L" /d /c \"\"" + npm + L"\" uninstall -g \"" + e.name + L"\"";
+        p.command = L"npm uninstall -g " + e.name;
+        return p;
+    }
+    if (src == SoftwareSource::VscodeExt) {
+        const std::wstring code = VscodeCommand(e, env);
+        if (code.empty() || e.uninstall.componentId.empty()) {
+            p.blockReason = L"找不到 VS Code 的命令行工具（code.cmd）；请在 VS Code 的扩展面板里移除";
+            p.recommended = false;
+            return p;
+        }
+        // "code --uninstall-extension <extension-id>"; cmd /c needs the outer
+        // pair of quotes because the command itself is a quoted path.
+        p.method = Method::Vscode;
+        p.canSilent = p.silent = true;
+        p.file = ComSpecPath();
+        p.args = L" /d /c \"\"" + code + L"\" --uninstall-extension " + e.uninstall.componentId + L"\"";
+        p.command = L"code --uninstall-extension " + e.uninstall.componentId;
+        return p;
+    }
+    // Listed, with the command to run by hand.
+    p.canSilent = p.silent = false;
+    const std::wstring manual = ManualRemoveCommand(src, e);
+    if (manual.empty()) {
+        p.blockReason = L"浏览器扩展请在浏览器的扩展管理页里移除（chrome://extensions 或 edge://extensions）";
+    } else if (src == SoftwareSource::PythonPkg) {
+        p.blockReason = L"其它包可能依赖它，MiniSys 不代为卸载；需要时用命令：" + manual;
+    } else {
+        p.blockReason = L"MiniSys 不代为执行，请自行在命令行里运行：" + manual;
+    }
+    p.recommended = false;
+    return p;
+}
 std::wstring TrimFront(const std::wstring& s) {
     const size_t b = s.find_first_not_of(L" \t");
     return b == std::wstring::npos ? std::wstring() : s.substr(b);
@@ -74,6 +187,17 @@ std::wstring KeepTag(const SoftwareEntry& e) {
     if (e.category == L"driver") return L"建议保留（驱动）";
     if (e.category == L"security") return L"建议保留（安全软件）";
     return L"建议保留（系统自带）";
+}
+
+// v2.31: whose things an uninstall touches.
+std::wstring ScopeText(const SoftwareEntry& e) {
+    const auto has = [&](SoftwareSource s) {
+        return std::find(e.sources.begin(), e.sources.end(), s) != e.sources.end();
+    };
+    if (has(SoftwareSource::NpmGlobal)) return L"仅当前用户（npm 的全局目录）";
+    if (has(SoftwareSource::VscodeExt)) return L"仅当前用户（VS Code 的扩展目录）";
+    if (SoftwareInventory::IsComponent(e)) return L"仅当前用户";
+    return e.uninstall.userScope ? L"仅当前用户（不需要管理员）" : L"本机全部用户";
 }
 
 std::wstring StampNow() {
@@ -168,7 +292,8 @@ bool LaunchReal(const LaunchSpec& spec, HWND owner, LaunchResult& out) {
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
         std::wstring cmd = L"\"" + spec.file + L"\"" + spec.args;
-        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr,
+        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE,
+                           CREATE_SUSPENDED | (spec.noConsole ? CREATE_NO_WINDOW : 0), nullptr,
                            workDir.empty() ? nullptr : workDir.c_str(), &si, &pi)) {
             // Assigned before the first instruction runs, so no child escapes.
             tree->Attach(pi.hProcess);
@@ -220,6 +345,8 @@ bool LaunchReal(const LaunchSpec& spec, HWND owner, LaunchResult& out) {
     return out.error.empty();
 }
 bool IsStillRegistered(const Target& t) {
+    // v2.31: a runtime component has no key — its folder on disk is the registration.
+    if (!t.plan.verifyPath.empty()) return DirExists(fs::path(t.plan.verifyPath));
     if (!t.plan.packageFullName.empty()) return IsAppxPackageInstalled(t.plan.packageFullName);
     const std::wstring& key = t.plan.registryKey;
     HKEY root = nullptr;
@@ -265,6 +392,8 @@ Verdict RunOne(const Target& t, const Platform& pf) {
     spec.logPath = t.plan.logPath;
     spec.elevated = t.plan.needsElevation;
     spec.silent = t.plan.silent;
+    // A package manager's command has nothing to show: no console window.
+    spec.noConsole = t.plan.method == Method::Npm || t.plan.method == Method::Vscode;
     LaunchResult lr;
     if (!pf.launch(spec, lr)) {
         return { lr.declined ? Outcome::Cancelled : Outcome::Failed, lr.error };
@@ -284,6 +413,8 @@ const wchar_t* MethodKey(Method m) {
         case Method::Quiet:     return L"quiet";
         case Method::Vendor:    return L"vendor";
         case Method::Store:     return L"store";
+        case Method::Npm:       return L"npm";       // v2.31
+        case Method::Vscode:    return L"vscode";    // v2.31
         case Method::None:      break;
     }
     return L"none";
@@ -296,15 +427,28 @@ std::wstring MethodLabel(Method m) {
         case Method::Quiet:     return L"厂商静默命令";
         case Method::Vendor:    return L"厂商卸载程序";
         case Method::Store:     return L"商店应用";
+        case Method::Npm:       return L"npm 全局包";
+        case Method::Vscode:    return L"VS Code 扩展";
         case Method::None:      break;
     }
     return L"—";
+}
+
+// A command name on the PATH, the way CreateProcessW would find it.
+bool ResolveOnPath(const std::wstring& name, std::wstring& fullPath) {
+    if (name.empty()) return false;
+    wchar_t found[MAX_PATH] = {};
+    const DWORD n = SearchPathW(nullptr, name.c_str(), nullptr, MAX_PATH, found, nullptr);
+    if (n == 0 || n >= MAX_PATH) return false;
+    fullPath = found;
+    return true;
 }
 
 Env DefaultEnv() {
     Env env;
     env.resolve = ResolveOnDisk;
     env.elevated = IsProcessElevated;
+    env.onPath = ResolveOnPath;
     return env;
 }
 
@@ -375,6 +519,8 @@ Plan BuildPlan(const SoftwareEntry& e, const Options& opt, const Env& env) {
         p.recommended = false;
         return p;
     }
+    // v2.31: a package or extension has no registry key — its manager's command is the way.
+    if (SoftwareInventory::IsComponent(e)) return ComponentPlan(e, p, env);
     // A package is the authority: its registry mirror disappears with it.
     const bool isStore = !u.packageFullName.empty() &&
         std::find(e.sources.begin(), e.sources.end(), SoftwareSource::Appx) != e.sources.end();
@@ -510,10 +656,40 @@ std::wstring DetailText(const SoftwareEntry& e, const Env& env) {
         line(L"已安装", e.installedDays == 0 ? std::wstring(L"今天")
                                             : FormatW(L"%d 天", e.installedDays));
     }
-    if (!e.installDate.empty()) line(L"安装日期", e.installDate);
-    line(L"体积", e.sizeBytes ? FormatSize(e.sizeBytes) +
-                               (e.sizeSource == SizeSource::Estimated ? L"（注册表估算）" : L"（实测）")
-                             : std::wstring(L"—"));
+    // v2.31: a date that is not the registered one says where it comes from.
+    if (!e.installDate.empty()) {
+        const bool approx = e.installDateSource == InstallDateSource::FolderCreated ||
+                            e.installDateSource == InstallDateSource::RegistryKey;
+        line(L"安装日期", (approx ? L"≈ " : L"") + e.installDate +
+                             (approx ? L"（" + SoftwareInventory::DateSourceLabel(e.installDateSource) + L"）"
+                                     : std::wstring()));
+    }
+    // v2.31: what the package manager says the component is. It may hold
+    // several short lines (the id, the command-line tools it provides).
+    if (!e.description.empty()) {
+        bool first = true;
+        size_t at = 0;
+        for (;;) {
+            const size_t eol = e.description.find(L'\n', at);
+            const std::wstring part =
+                e.description.substr(at, eol == std::wstring::npos ? std::wstring::npos : eol - at);
+            if (first) {
+                line(L"说明", part);
+                first = false;
+            } else if (!part.empty()) {
+                t += L"      " + part + L"\n";
+            }
+            if (eol == std::wstring::npos) break;
+            at = eol + 1;
+        }
+    }
+    // A Python package's size is its RECORD's sum; a program's is the registry's figure.
+    const wchar_t* how = e.sizeSource != SizeSource::Estimated ? L"（实测）"
+                        : std::find(e.sources.begin(), e.sources.end(), SoftwareSource::PythonPkg) !=
+                                  e.sources.end()
+                            ? L"（包的安装记录，不含 .pyc）"
+                            : L"（注册表估算）";
+    line(L"体积", e.sizeBytes ? FormatSize(e.sizeBytes) + how : std::wstring(L"—"));
     line(L"安装位置", e.installLocation.empty() ? L"—（没有登记安装位置）" : e.installLocation);
 
     t += L"\n卸载方式: " + MethodLabel(p.method) + L"\n";
@@ -523,12 +699,13 @@ std::wstring DetailText(const SoftwareEntry& e, const Env& env) {
         line(L"静默卸载", p.canSilent ? L"支持" : L"不支持（只能显示它自己的卸载界面）");
         if (!p.command.empty()) line(L"卸载命令", p.command);
         if (!e.uninstall.quietString.empty()) line(L"静默命令", e.uninstall.quietString + L"（厂商登记）");
-        if (!p.file.empty()) {
+        // (a component's "program" is cmd.exe running the manager's command)
+        if (!p.file.empty() && !SoftwareInventory::IsComponent(e)) {
             const std::wstring ver = p.exeMissing ? std::wstring() : FileVersionText(p.file);
             line(L"卸载程序", p.file + (p.exeMissing ? L"（文件不存在）"
                                 : ver.empty() ? L"（文件存在）" : L"（" + ver + L"）"));
         }
-        line(L"范围", e.uninstall.userScope ? L"仅当前用户（不需要管理员）" : L"本机全部用户");
+        line(L"范围", ScopeText(e));
     }
 
     t += L"\n运行参考\n";
@@ -547,6 +724,11 @@ std::wstring DetailText(const SoftwareEntry& e, const Env& env) {
 
     t += L"\n登记信息\n";
     if (!e.uninstall.keyPath.empty()) line(L"注册表项", e.uninstall.keyPath);
+    // v2.31: the other date a registration carries — for an application that
+    // updates itself in place this is the day of the latest update.
+    if (!e.uninstall.keyWriteDate.empty() && e.uninstall.keyWriteDate != e.installDate) {
+        line(L"登记信息最后写入", e.uninstall.keyWriteDate);
+    }
     if (!e.uninstall.packageFullName.empty()) line(L"应用包", e.uninstall.packageFullName);
     if (!e.urlInfo.empty()) line(L"相关链接", e.urlInfo);
     if (!e.uninstall.helpLink.empty()) line(L"帮助链接", e.uninstall.helpLink);
@@ -624,7 +806,9 @@ Verdict Judge(const Plan& plan, const LaunchResult& lr, bool stillRegistered) {
             return { Outcome::RebootRequired, lr.exitCode == 1641
                 ? L"已卸载，安装程序已发起重启 (1641)" : L"已卸载；需要重启才能完成 (3010)" };
         }
-        return { Outcome::Success, L"已卸载（登记信息已消失）" };
+        // v2.31: a runtime component is gone when its folder is.
+        return { Outcome::Success, plan.verifyPath.empty() ? L"已卸载（登记信息已消失）"
+                                                           : L"已卸载（安装目录已消失）" };
     }
     const std::wstring code = std::to_wstring(lr.exitCode);
     if (plan.exitCodesKnown && plan.method == Method::Msi) {
@@ -639,6 +823,15 @@ Verdict Judge(const Plan& plan, const LaunchResult& lr, bool stillRegistered) {
             default:   return { Outcome::Failed, L"失败（退出码 " + code + L"）——日志：" + plan.logPath };
         }
     }
+    // v2.31: a runtime component is removed by a command in a hidden window —
+    // what went wrong has to be said here, nobody saw it happen.
+    if (!plan.verifyPath.empty() && plan.method == Method::Npm && lr.exitCode != 0) {
+        return { Outcome::Failed, L"npm 没有移除这个包（退出码 " + code + L"）——包仍在清单里" };
+    }
+    if (!plan.verifyPath.empty() && plan.method == Method::Vscode) {
+        return { Outcome::NotCompleted,
+                 L"VS Code 已处理，但扩展目录仍在——若 VS Code 正在运行，重启它后再扫描" };
+    }
     if (plan.exitCodesKnown && plan.method == Method::InnoSetup && lr.exitCode != 0) {
         // "Any non-zero exit code indicates that the uninstaller was not run to
         // completion" — cancelled or a fatal error. Unlike Setup's, the
@@ -646,7 +839,47 @@ Verdict Judge(const Plan& plan, const LaunchResult& lr, bool stillRegistered) {
         return { Outcome::NotCompleted, L"卸载程序没有跑完（退出码 " + code +
                                             L"）——已取消或出错，软件仍在清单里" };
     }
-    return { Outcome::NotCompleted, L"卸载程序已结束（退出码 " + code + L"），软件仍在清单里——可能已取消，或卸载未完成" };
+    return { Outcome::NotCompleted, plan.verifyPath.empty()
+                 ? L"卸载程序已结束（退出码 " + code + L"），软件仍在清单里——可能已取消，或卸载未完成"
+                 : L"命令已结束（退出码 " + code + L"），但它仍在清单里——可能已取消，或卸载未完成" };
+}
+
+// ---- the run's progress (v2.31) ------------------------------------------------------
+
+std::wstring ElapsedText(unsigned long long ms) {
+    const unsigned long long s = ms / 1000;
+    if (s < 60) return std::to_wstring(s) + L" 秒";
+    return std::to_wstring(s / 60) + L" 分 " + std::to_wstring(s % 60) + L" 秒";
+}
+
+int ProgressPosition(const std::vector<int>& finished, size_t running, unsigned long long runningMs) {
+    int pos = 0;
+    for (int f : finished) pos += f * kProgressSegment;
+    if (running >= finished.size()) return pos;
+    // 12 seconds bring it to 63 % of the segment, 24 to 86 %; 98 % is the cap.
+    const double t = static_cast<double>(runningMs) / 12000.0;
+    const int fill = static_cast<int>((1.0 - std::exp(-t)) * kProgressSegment);
+    return pos + std::min(kProgressSegment - 20, std::max(0, fill));
+}
+
+std::wstring ProgressText(const std::vector<int>& finished, size_t running, unsigned long long runningMs,
+                          bool runningSilent, bool stopRequested, const std::wstring& runningName,
+                          unsigned tick) {
+    int done = 0;
+    for (int f : finished) done += f;
+    const size_t total = finished.size();
+    if (total == 0) return {};
+    if (running >= total) {
+        return stopRequested ? FormatW(L"⏹ 正在停止：已完成 %d / %zu 项", done, total)
+                             : FormatW(L"已完成 %d / %zu 项，准备下一项…", done, total);
+    }
+    static const wchar_t* const kSpinner = L"◐◓◑◒";
+    std::wstring text = FormatW(L"%lc 正在%s卸载 %zu / %zu：%s", static_cast<wint_t>(kSpinner[tick % 4]),
+                                runningSilent ? L"静默" : L"", running + 1, total, runningName.c_str());
+    if (runningSilent) text += L"（不显示卸载界面，请稍候）";
+    // A line that counts from the first tenth of a second only says "slow".
+    if (runningMs >= 3000) text += L"　已用 " + ElapsedText(runningMs);
+    return text;
 }
 
 Summary Run(std::vector<Target> targets, RunState& run, const Platform& pf, DWORD gapMs) {

@@ -3,13 +3,14 @@
 #include "core/SoftwareSignals.h"
 
 #include "core/SoftwareUninstall.h"
+#include "util/Logger.h"
+#include "util/Parallel.h"
 #include "util/PathUtils.h"
 #include "util/StringUtils.h"
 
 #include <algorithm>
 #include <atomic>
 #include <filesystem>
-#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -173,29 +174,54 @@ void MeasureAppData(std::vector<SoftwareEntry>& entries, const ProgressFn& progr
         std::error_code ec;
         if (fs::is_directory(fs::path(e.signals.appDataPath), ec)) todo.push_back(i);
     }
-    std::atomic<size_t> next(0);
-    auto work = [&] {
-        for (;;) {
-            const size_t k = next.fetch_add(1);
-            if (k >= todo.size()) return;
-            SoftwareEntry& e = entries[todo[k]];
-            // 300 ms per package, then "unknown" rather than a slow scan.
-            bool complete = true;
-            const unsigned long long size =
-                SizeWithDeadline(fs::path(e.signals.appDataPath), GetTickCount64() + 300, complete);
-            if (complete) {
-                e.signals.appDataBytes = size;
-                e.signals.appDataKnown = true;
-            }
-            if (progress) progress(0, 0, L"测量应用数据: " + e.name);
+    ParallelFor(todo.size(), [&](size_t k) {
+        SoftwareEntry& e = entries[todo[k]];
+        // 300 ms per package, then "unknown" rather than a slow scan.
+        bool complete = true;
+        const unsigned long long size =
+            SizeWithDeadline(fs::path(e.signals.appDataPath), GetTickCount64() + 300, complete);
+        if (complete) {
+            e.signals.appDataBytes = size;
+            e.signals.appDataKnown = true;
         }
-    };
-    size_t threads = std::min<size_t>(4, std::max<size_t>(1, todo.size()));
-    threads = std::min<size_t>(threads, std::max<size_t>(1, std::thread::hardware_concurrency()));
-    std::vector<std::thread> pool;
-    for (size_t i = 1; i < threads; ++i) pool.emplace_back(work);
-    work();
-    for (auto& t : pool) t.join();
+        if (progress) progress(0, 0, L"测量应用数据: " + e.name);
+    });
+}
+
+void MeasureComponents(std::vector<SoftwareEntry>& entries) {
+    std::vector<size_t> todo;
+    for (size_t i = 0; i < entries.size(); i++) {
+        const SoftwareEntry& e = entries[i];
+        // A Python package is summed from its RECORD by the collector; its
+        // folder may be one it shares with other packages.
+        const bool python = !e.sources.empty() && e.sources.front() == SoftwareSource::PythonPkg;
+        if (python || e.sizeSource != SizeSource::Unknown || e.installLocation.empty() ||
+            !SoftwareInventory::IsComponent(e)) {
+            continue;
+        }
+        todo.push_back(i);
+    }
+    const ULONGLONG start = GetTickCount64();
+    // Two budgets, so a cold disk with an antivirus looking at every folder
+    // costs seconds, not a size on every second package: 2 s for any one
+    // package (one with tens of thousands of small files is reported without
+    // a size rather than stalling the scan), and 8 s for all of them together.
+    const ULONGLONG allDone = start + 8000;
+    std::atomic<size_t> sized(0);
+    ParallelFor(todo.size(), [&](size_t k) {
+        SoftwareEntry& e = entries[todo[k]];
+        const ULONGLONG now = GetTickCount64();
+        const ULONGLONG deadline = std::min(now + 2000, std::max(now + 50, allDone));
+        bool complete = true;
+        const unsigned long long size = SizeWithDeadline(fs::path(e.installLocation), deadline, complete);
+        if (complete && size > 0) {
+            e.sizeBytes = size;
+            e.sizeSource = SizeSource::Measured;
+            ++sized;
+        }
+    });
+    MS_LOG_INFO(L"包与扩展体积: %zu 项中 %zu 项实测，用时 %llu ms", todo.size(), sized.load(),
+                static_cast<unsigned long long>(GetTickCount64() - start));
 }
 
 void Finalize(std::vector<SoftwareEntry>& entries) {

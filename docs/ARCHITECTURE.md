@@ -376,3 +376,30 @@ history.tsv 列序:id, timestamp, type, status, sizeBytes, isReversible(0/1), so
 - **调用过部署接口(C++/WinRT)之后,进程里必须一直有多线程单元。** 每次调用所在的线程
   `uninit_apartment` 会回收进程唯一的多线程单元,留在里面的线程池工作项随后在它自己的线程上
   快速失败,且异常到不了向量化异常处理器;`EnsureApartmentKeeper` 用一个常驻线程保住它(R-206)。
+
+## 17. v2.31 增量:安装日期参考值与运行时包与扩展
+
+设计和取舍见 `docs/DESIGN-v2.31-install-dates-and-components.md`;接口契约见 `docs/AI-INTERFACE.md` §6。本节只记它在本图里的位置。
+
+| 模块 | 负责 | 不负责 |
+|---|---|---|
+| `SoftwareComponents`(core) | 读运行时安装的包与扩展:VS Code 扩展清单、各 Node 包管理器的全局目录、各 Python 的 site-packages 与 uv 工具、Chrome / Edge 的扩展;解析函数都是纯函数(JSON 进,条目出),`Collect()` 是唯一知道目录位置的函数 | 体积实测、卸载、任何写操作 |
+| `SoftwareInventory`(core) | 日期回退链(每项的 `installDateSource`);把组件并入清单并单独计数;并行读各管理器的清单文件 | 各管理器的文件格式(在 `SoftwareComponents` 里) |
+| `SoftwareSignals`(core) | `MeasureComponents`:带总时限的体积实测(单项 2 秒、合计 8 秒);Python 包不实测,体积来自 `RECORD` | — |
+| `util/Parallel.h`(util) | `ParallelFor(count, work)`:最多 4 个线程的并行循环,取代各模块自己写的线程池 | 取消、优先级 |
+| `SoftwareUninstall`(core) | 两种组件卸载方式(npm 包、VS Code 扩展),`npm.cmd` / `code.cmd` 按固定位置和 `PATH` 查找;其余组件给出命令并阻断;组件以目录是否消失为准(`verifyPath`) | 决定该不该卸载 |
+| `MainWindow`(ui) | 右键「卸载…」在缓存清单上的续接:`swPendingUninstall_` → `OnScan` → `OnScanDone` → `ContinueUninstallAfterScan` | — |
+| `UninstallDialog`(ui) | 进度条:每项一段,正在卸载的一项按时间推进;填表期间不响应勾选变化(`filling`) | 卸载程序的真实进度(它不报告) |
+
+四点与上面各节的出入:
+
+- **清单不再只有注册表和商店应用。** `summary.total` 包含组件,程序数是 `total − components`;
+  `totalBytes` 只算程序与商店应用。`compare` 也核对组件。
+- **日期是一条回退链。** 登记的 `InstallDate`、应用包的 `InstalledDate` 准确;缺日期时取安装目录的
+  创建日与注册表项最后写入的日中较早的一个,带「≈」。所有显示位置(列表、详情、报表、会话缓存)
+  都按 `installDateSource` 决定带不带「≈」,没有哪一处自己判断。
+- **通知处理器要防"填表"。** 对话框填充几百行时,每一行都会收到 `LVN_ITEMCHANGED`;处理器若在
+  其中做全表汇总,复杂度是行数的平方(428 行时 20 秒以上不响应,evolve-log Round 9 的 U17)。
+  填表期间置 `filling`,处理器直接返回。
+- **报表是脚本,不是文本。** 报表页的渲染逻辑在 `report_*.inc` 里,文本检查看不出死循环;
+  `ReportHtmlTests` 把生成的脚本放到 Node 里对着一个最小的 DOM 运行,30 秒超时。

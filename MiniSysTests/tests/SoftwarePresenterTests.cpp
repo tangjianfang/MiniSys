@@ -448,6 +448,83 @@ TEST_F(SoftwarePageTests, DashboardFollowsTheTextFilterNotTheCategoryFilter) {
     EXPECT_NE(m.placeholder.find(L"筛选"), std::wstring::npos) << WideToUtf8(m.placeholder);
 }
 
+// ---- v2.31: a fallback date, and packages that are not programs ----------------------
+
+std::wstring Cell(SoftwarePresenter& p, int row, int col) {
+    NMLVDISPINFOW di{};
+    wchar_t buf[128] = {};
+    di.item.mask = LVIF_TEXT;
+    di.item.pszText = buf;
+    di.item.cchTextMax = 128;
+    di.item.iItem = row;
+    di.item.iSubItem = col;
+    return p.SupplyDispInfo(&di) ? std::wstring(buf) : std::wstring(L"<no cell>");
+}
+
+TEST_F(SoftwarePageTests, AFallbackDateIsMarkedAndARegisteredOneIsNot) {
+    std::vector<ScanItem> rows = SampleRows();
+    SYSTEMTIME st{};
+    st.wYear = 2026;
+    st.wMonth = 1;
+    st.wDay = 15;
+    FILETIME ft{};
+    ASSERT_TRUE(SystemTimeToFileTime(&st, &ft));
+    ULARGE_INTEGER ul{};
+    ul.LowPart = ft.dwLowDateTime;
+    ul.HighPart = ft.dwHighDateTime;
+    rows[2].createTime = ul.QuadPart;
+    rows[2].dateApprox = true;      // the install folder was created that day
+    rows[3].createTime = ul.QuadPart;
+    SessionService::Instance().StoreResults(TabId::Software, rows);
+    SoftwarePresenter p(UiHandles{});
+    p.Refresh();
+
+    EXPECT_EQ(Cell(p, 2, 5), L"≈ 2026-01-15");
+    EXPECT_EQ(Cell(p, 3, 5), L"2026-01-15") << "InstallDate as registered: no mark";
+    EXPECT_EQ(Cell(p, 4, 5), L"—");
+}
+
+TEST_F(SoftwarePageTests, PackagesAndExtensionsAreListedButNotCountedAsPrograms) {
+    std::vector<ScanItem> rows = SampleRows();
+    rows.push_back(Row(L"typescript", L"typescript", L"5.9.2", L"Microsoft",
+                       SoftwareInventory::kCatNodePkg, L"NpmGlobal", 70000000));
+    rows.push_back(Row(L"numpy", L"numpy", L"2.4.0", L"", SoftwareInventory::kCatPyPkg, L"PythonPkg",
+                       30000000));
+    SessionService::Instance().StoreResults(TabId::Software, rows);
+    SoftwarePresenter p(UiHandles{});
+    p.Refresh();
+
+    ASSERT_EQ(p.AllRows().size(), 8u);
+    EXPECT_EQ(Cell(p, 6, 0), L"Node 全局包");
+    EXPECT_EQ(Cell(p, 6, 6), L"npm 全局");
+    EXPECT_EQ(Cell(p, 7, 0), L"Python 包");
+    EXPECT_EQ(Cell(p, 7, 6), L"Python 包");
+
+    const dashboard::Model m = p.Dashboard();
+    ASSERT_EQ(m.tiles.size(), 4u);
+    EXPECT_EQ(m.tiles[0].value, L"6") << "six programs; the packages are not programs";
+    EXPECT_EQ(m.tiles[1].value, FormatSize(690)) << "their size stays out of the programs'";
+    EXPECT_EQ(m.tiles[2].value, L"5 / 1 / 2") << "程序 / 商店 / 包与扩展";
+
+    // The bars do show them: that is where the packages are seen.
+    const auto pkg = std::find_if(m.bars.begin(), m.bars.end(),
+                                  [](const dashboard::Bar& b) { return b.id == SoftwareInventory::kCatPyPkg; });
+    ASSERT_NE(pkg, m.bars.end());
+    EXPECT_EQ(pkg->count, 1u);
+    EXPECT_EQ(pkg->bytes, 30000000u);
+
+    // The category filter narrows to a package category like to any other.
+    p.SetCategoryFilter(SoftwareInventory::kCatNodePkg);
+    ASSERT_EQ(p.Snapshot().size(), 1u);
+    EXPECT_EQ(p.Snapshot()[0].uid, L"typescript");
+
+    // Typing a package manager's name finds its packages.
+    p.SetCategoryFilter(L"");
+    p.SetTextFilter(L"npm");
+    ASSERT_EQ(p.Snapshot().size(), 1u);
+    EXPECT_EQ(p.Snapshot()[0].uid, L"typescript");
+}
+
 } // namespace
 
 // ---- dashboard::Build / HitTest (pure) ----------------------------------------------
@@ -489,6 +566,21 @@ TEST(DashboardTests, TilesCountRowsBytesAndSources) {
     EXPECT_EQ(m.tiles[3].value, L"1");
     EXPECT_EQ(m.tiles[3].category, L"other");
     EXPECT_EQ(m.activeCategory, L"dev");
+}
+
+TEST(DashboardTests, ComponentsAreInTheBarsNotInTheProgramCount) {
+    const dashboard::Model m = dashboard::Build(
+        { DRow(L"dev", L"Arp64", 100), DRow(SoftwareInventory::kCatPyPkg, L"PythonPkg", 900),
+          DRow(SoftwareInventory::kCatPyPkg, L"PythonPkg", 900),
+          DRow(SoftwareInventory::kCatVscodeExt, L"VscodeExt", 50) }, L"");
+    ASSERT_EQ(m.tiles.size(), 4u);
+    EXPECT_EQ(m.tiles[0].value, L"1") << "one program";
+    EXPECT_EQ(m.tiles[1].value, FormatSize(100));
+    EXPECT_EQ(m.tiles[2].value, L"1 / 0 / 3") << "程序 / 商店 / 包与扩展";
+    ASSERT_EQ(m.bars.size(), 3u);
+    EXPECT_EQ(m.bars[0].id, SoftwareInventory::kCatPyPkg) << "largest category first, packages included";
+    EXPECT_EQ(m.bars[0].count, 2u);
+    EXPECT_EQ(m.bars[0].bytes, 1800u);
 }
 
 TEST(DashboardTests, BarsAreTheLargestCategoriesFirst) {

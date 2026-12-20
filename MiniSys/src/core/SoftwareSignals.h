@@ -31,6 +31,11 @@ unsigned long long SizeWithDeadline(const std::filesystem::path& root, ULONGLONG
 // one (it is removed with the package). Blocks until done.
 void MeasureAppData(std::vector<SoftwareEntry>& entries, const ProgressFn& progress = nullptr);
 
+// v2.31: the folders of runtime components (packages and extensions), each
+// with a 150 ms limit — a big one is reported without a size instead of
+// stalling the scan. Blocks until done.
+void MeasureComponents(std::vector<SoftwareEntry>& entries);
+
 // installedDays and the hint tags, from what the scan gathered.
 void Finalize(std::vector<SoftwareEntry>& entries);
 

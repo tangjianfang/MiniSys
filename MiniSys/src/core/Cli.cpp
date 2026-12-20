@@ -97,6 +97,8 @@ Command Parse(const std::vector<std::wstring>& args) {
             c.includeHidden = true;
         } else if (IEquals(a, L"--no-appx")) {
             c.noAppx = true;
+        } else if (IEquals(a, L"--no-components")) {
+            c.noComponents = true;
         } else if (IEquals(a, L"--include-inbox")) {
             c.includeInbox = true;
         } else if (IEquals(a, L"--include-updates")) {
@@ -171,10 +173,12 @@ std::wstring Usage() {
         L"  delete <请求文件> [--dry-run]\n"
         L"         按缓存路径受控永久删除（先 --dry-run 演练；逐项裁决见\n"
         L"         ai-delete-report.jsonl）\n"
-        L"  inventory [--out 清单.json] [--html 报表.html] [--all] [--no-appx] [--open]\n"
-        L"         读取本机已安装软件（注册表 + 商店应用），写出清单 JSON 和分析报表\n"
+        L"  inventory [--out 清单.json] [--html 报表.html] [--all] [--no-appx]\n"
+        L"           [--no-components] [--open]\n"
+        L"         读取本机已安装软件（注册表 + 商店应用）和运行时安装的包与扩展（VS Code\n"
+        L"         扩展、npm 等全局包、Python 包、浏览器扩展），写出清单 JSON 和分析报表\n"
         L"         HTML（默认写到桌面）。--all 含隐藏组件；--no-appx 跳过商店应用；\n"
-        L"         --open 生成后用浏览器打开报表。只读，不改系统\n"
+        L"         --no-components 跳过包与扩展；--open 生成后用浏览器打开报表。只读，不改系统\n"
         L"  compare <旧机清单.json> [新机清单.json]\n"
         L"          [--html 报表.html] [--json 结果.json] [--include-inbox]\n"
         L"          [--include-updates] [--open]\n"

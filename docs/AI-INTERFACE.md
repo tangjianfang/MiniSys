@@ -161,24 +161,29 @@ AI 的评估结论**不会**绕过以下任何一条；每条都是工具内置�
 约束：GUI 打开时 scan/search/delete 都会拒绝（退出码 3）——缓存与
 history.jsonl 不并发写；scan/search 可加 `-takeover` 自动接管。
 
-## 6. 软件清单与迁移核对（v2.29 只读；v2.30 加参考信息字段）
+## 6. 软件清单与迁移核对（v2.29 只读；v2.30 加参考信息字段；v2.31 加日期来源与运行时包与扩展）
 
-设计文档：`docs/DESIGN-v2.29-software-inventory.md`。
+设计文档：`docs/DESIGN-v2.29-software-inventory.md`、`docs/DESIGN-v2.30-software-uninstall.md`、
+`docs/DESIGN-v2.31-install-dates-and-components.md`。
 
 ### `inventory` —— 本机已安装软件
 
 数据来源都是系统现成的登记信息：三个注册表 Uninstall 根（HKLM 64 位视图、
 WOW6432Node、HKCU）+ `PackageManager.FindPackagesForUser("")`（当前用户的
 MSIX 包）。默认只列「设置 → 已安装的应用」会显示的东西；`--all` 才含
-`SystemComponent=1` 的隐藏组件，`--no-appx` 跳过商店应用。
+`SystemComponent=1` 的隐藏组件，`--no-appx` 跳过商店应用。v2.31 起还读运行时
+安装的包与扩展（VS Code 扩展、全局包、Python 包、浏览器扩展），`--no-components`
+跳过它们。
 
 | 输出 | 默认位置 | 内容 |
 |---|---|---|
-| 清单 JSON | 桌面 `MiniSys-清单-<主机名>-<时间>.json` | `schema: minisys-software-inventory/1`；`machine`（主机/系统/CPU/内存/各盘容量）、`summary`、`entries[]`（`matchKey`/`name`/`version`/`publisher`/`category`/`sources`/`installLocation`/`installDate`/`sizeBytes`/`sizeSource`/`isInbox`/`isUpdate`…） |
+| 清单 JSON | 桌面 `MiniSys-清单-<主机名>-<时间>.json` | `schema: minisys-software-inventory/1`；`machine`（主机/系统/CPU/内存/各盘容量）、`summary`、`entries[]`（`matchKey`/`name`/`version`/`publisher`/`category`/`sources`/`installLocation`/`installDate`/`installDateSource`/`sizeBytes`/`sizeSource`/`isInbox`/`isUpdate`…） |
 | 分析报表 HTML | 桌面 `MiniSys-分析报表-<主机名>-<时间>.html` | 自包含单文件（数据内嵌、无外链），新电脑上直接双击可看 |
 
-- `sizeSource`：`Estimated`（注册表 `EstimatedSize`）/ `Measured`（实测安装
-  目录）/ `Unknown`。体积合计里 ≈ 为估算。
+- `sizeSource`：`Estimated`（注册表 `EstimatedSize`；v2.31 起 Python 包为安装记录
+  `RECORD` 的合计，不含 `.pyc`）/ `Measured`（实测安装目录）/ `Unknown`。体积合计里 ≈ 为估算。
+- `installDate` 没有登记时，v2.31 起给一个参考日期并在界面上带「≈」；来源见
+  `installDateSource`（下文「v2.31 新增字段」）。
 - 清单 JSON 就是带到新电脑做对比的文件。用户在「软件清单」页右键
   「归类为」写入的 `%LOCALAPPDATA%\MiniSys\software-categories.json`
   会随每次扫描生效。
@@ -250,3 +255,50 @@ winget 认的是它自己的包源，MiniSys 核对的是注册表里实际登�
   「软件清单」页进行（「卸载…」按钮或右键「卸载…」），因为需要逐项确认。用户要卸载软件时：
   用 `inventory` 的参考信息给出建议和风险提示，请用户在界面上操作（或给出系统
   `ms-settings:appsfeatures` 的入口）。**不要替用户执行厂商的卸载命令或 `msiexec /x`。**
+
+### v2.31 新增字段：日期来源与运行时包与扩展
+
+设计文档：`docs/DESIGN-v2.31-install-dates-and-components.md`。结构版本不变
+（`minisys-software-inventory/1`），新增的都是可选字段，旧清单读入时取缺省值。
+
+**日期的来源。** `InstallDate` 是厂商登记时自己写的，不写就没有。没有时 MiniSys 取
+安装目录的创建日与注册表项最后写入的日中较早的一个——只是参考值。
+
+| 字段 | 取值 | AI 侧怎么用 |
+|---|---|---|
+| `installDateSource` | `registered`（注册表登记的安装日期）/ `package`（应用包或包管理器自己的安装时间）/ `folder`（安装目录的创建时间）/ `registryKey`（注册表项最后写入的时间）/ `none` | 前两个准确；`folder`、`registryKey` 是参考值，界面上带「≈」，**不要当成确切的安装时间**。Windows Installer 产品的 `registered` 是最后一次修补的时间 |
+| `keyWriteDate` | 可选，`yyyy-MM-dd` | 注册表项最后写入的日期：安装，或最近一次更新 / 修复 |
+| `description` | 可选，包管理器登记的说明 | 第一行是 id 与摘要 |
+| `componentId` | 可选 | 运行时组件在它的管理器那里的 id（npm 包名、扩展 id、发行名） |
+
+v2.30 及以前导出的清单没有 `installDateSource`：其中有日期的项读作 `registered`。
+
+**运行时安装的包与扩展。** 没有安装程序、没有 Uninstall 键的东西，读的是各自管理器的
+登记文件，`sources` 多 8 个取值：
+
+| `sources` 取值 | 是什么 | 读哪里 |
+|---|---|---|
+| `VscodeExt` | VS Code 扩展 | `%USERPROFILE%\.vscode\extensions\extensions.json` |
+| `NpmGlobal` / `PnpmGlobal` / `YarnGlobal` / `BunGlobal` | 各 Node 包管理器的全局包 | 各自的全局 `node_modules` |
+| `PythonPkg` / `UvTool` | Python 包、uv 工具 | 各 Python 的 site-packages、用户 site、uv 的工具目录 |
+| `BrowserExt` | Chrome / Edge 里用户装的扩展 | 各浏览器的用户配置 |
+
+- 一项是不是这类东西：`sources` 含上面任一取值（分类 id 是 `vscodeext`、`nodepkg`、`pypkg`、
+  `browserext` 四个之一）。
+- `summary.total` **包含**它们，所以它不再等于程序数：程序数 = `total − components`。
+  `totalBytes` 仍然只是程序与商店应用的，组件的体积在 `componentBytes`。
+- 命令行汇总行相应改了写法：
+  `[inventory] 共 N 项 / X（程序 P，包与扩展 C；注册表 …，商店应用 …，未分类 …），用时 … ms`。
+  **要数软件，读「程序 P」。**
+- Python 包的 `sizeBytes` 来自 `RECORD`（`Estimated`）；其余组件是磁盘实测，整页测量有总时限，
+  没来得及量的项为 `Unknown`。
+- **`compare` 也核对它们**：旧电脑清单里的扩展和包，新电脑没有时列为 `MISSING`。它们没有安装
+  程序，AI 侧给出各自管理器的命令（`npm i -g`、`code --install-extension`、`pip install`…），
+  不是 `winget`。不想核对时用 `inventory --no-components` 导出旧机清单。
+- `uninstall.method` 多两种：`npm`（`npm uninstall -g <包名>`）、`vscode`
+  （`code --uninstall-extension <扩展 id>`）。pip / uv / pnpm / yarn / bun / 浏览器扩展是 `none`，
+  `hints` 带「不可卸载」。
+- 镜像 `ai\results-software.jsonl` 里同样有这些行（`category` 是上面四个分类之一），`detail`
+  里有带来源的安装日期和「说明」；会话缓存 `cache\results-6.json` 每行多一个可选的 `dateApprox`。
+- 界面上 MiniSys 只执行这两类组件的卸载；**命令行仍然没有 `uninstall`**，AI 侧也不要替用户执行
+  `pip uninstall`——MiniSys 不核对包之间的依赖，卸掉一个可能弄坏依赖它的包，这个判断留给用户。

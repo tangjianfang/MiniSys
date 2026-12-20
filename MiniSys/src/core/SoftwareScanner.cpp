@@ -83,7 +83,26 @@ std::vector<ScanItem> SoftwareScanner::ToItems(const std::vector<SoftwareEntry>&
         if (!e.publisher.empty()) it.detail += L"\n发布者: " + e.publisher;
         if (!e.installLocation.empty()) it.detail += L"\n安装位置: " + e.installLocation;
         if (!e.reparseTarget.empty()) it.detail += L"\n已迁移（Junction）→ " + e.reparseTarget;
-        it.detail += L"\n安装日期: " + (e.installDate.empty() ? L"—" : e.installDate);
+        // v2.31: a fallback date is marked, and the detail says what it is.
+        const bool approx = e.installDateSource == InstallDateSource::FolderCreated ||
+                            e.installDateSource == InstallDateSource::RegistryKey;
+        if (!e.installDate.empty()) {
+            it.dateApprox = approx;
+            it.detail += std::wstring(L"\n安装日期: ") + (approx ? L"≈ " : L"") + e.installDate +
+                         (approx ? L"（" + SoftwareInventory::DateSourceLabel(e.installDateSource) + L"）"
+                                 : std::wstring());
+        } else {
+            it.detail += L"\n安装日期: —";
+        }
+        // v2.31: what a package manager says about a component.
+        for (size_t at = 0; !e.description.empty() && at <= e.description.size();) {
+            const size_t eol = e.description.find(L'\n', at);
+            const std::wstring part =
+                e.description.substr(at, eol == std::wstring::npos ? std::wstring::npos : eol - at);
+            if (!part.empty()) it.detail += std::wstring(L"\n") + (at == 0 ? L"说明: " : L"  ") + part;
+            if (eol == std::wstring::npos) break;
+            at = eol + 1;
+        }
         if (e.isInbox) it.detail += L"\n系统自带";
         if (e.isUpdate) it.detail += L"\n更新补丁";
         if (e.isHidden) it.detail += L"\n隐藏组件";

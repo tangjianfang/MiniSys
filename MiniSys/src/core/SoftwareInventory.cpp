@@ -1,5 +1,6 @@
 #include "core/SoftwareInventory.h"
 
+#include "core/SoftwareComponents.h"
 #include "core/SoftwareSignals.h"
 #include "core/SoftwareUninstall.h"
 #include "platform/AppxPackages.h"
@@ -241,6 +242,12 @@ const wchar_t* const kCloud    = L"cloud";
 const wchar_t* const kOffice   = L"office";
 const wchar_t* const kSysutil  = L"sysutil";
 const wchar_t* const kSecurity = L"security";
+// v2.31: runtime components (SoftwareComponents.cpp); after the programs in
+// display order, so the default view still starts with the programs.
+const wchar_t* const kVscodeExt = L"vscodeext";
+const wchar_t* const kNodePkg = L"nodepkg";
+const wchar_t* const kPyPkg = L"pypkg";
+const wchar_t* const kBrowserExt = L"browserext";
 
 struct Rule {
     const wchar_t* needle;   // lowercase
@@ -1076,13 +1083,21 @@ bool VersionLess(const std::wstring& a, const std::wstring& b) {
 // categories
 // ====================================================================================
 
+const wchar_t* const kCatVscodeExt = kVscodeExt;
+const wchar_t* const kCatNodePkg = kNodePkg;
+const wchar_t* const kCatPyPkg = kPyPkg;
+const wchar_t* const kCatBrowserExt = kBrowserExt;
+
 const std::vector<std::pair<std::wstring, std::wstring>>& BuiltinCategories() {
     static const std::vector<std::pair<std::wstring, std::wstring>> kCats = {
         { kDev, L"开发工具" }, { kRuntime, L"运行库与更新" }, { kBrowser, L"浏览器" },
         { kIm, L"通讯与协作" }, { kMedia, L"影音与创作" }, { kGame, L"游戏与平台" },
         { kAi, L"AI 工具" }, { kNet, L"网络与远程" }, { kCloud, L"云盘与网盘" },
         { kOffice, L"办公与文档" }, { kDriver, L"驱动与外设" }, { kSysutil, L"系统工具" },
-        { kSecurity, L"安全与防护" }, { L"inbox", L"Windows 自带" }, { L"other", L"未分类" },
+        { kSecurity, L"安全与防护" },
+        { kVscodeExt, L"VS Code 扩展" }, { kNodePkg, L"Node 全局包" },
+        { kPyPkg, L"Python 包" }, { kBrowserExt, L"浏览器扩展" },
+        { L"inbox", L"Windows 自带" }, { L"other", L"未分类" },
     };
     return kCats;
 }
@@ -1254,6 +1269,67 @@ struct RawEntry {
     unsigned long long estimate = 0;   // EstimatedSize from the registry, bytes
 };
 
+// ---- v2.31: the install date when the registry registered none --------------------
+
+std::wstring IsoDateFromFiletime(const FILETIME& ft) {
+    if (ft.dwLowDateTime == 0 && ft.dwHighDateTime == 0) return {};
+    FILETIME local{};
+    SYSTEMTIME st{};
+    if (!FileTimeToLocalFileTime(&ft, &local) || !FileTimeToSystemTime(&local, &st)) return {};
+    return FormatW(L"%04u-%02u-%02u", static_cast<unsigned>(st.wYear),
+                   static_cast<unsigned>(st.wMonth), static_cast<unsigned>(st.wDay));
+}
+
+// Too general to be anybody's install folder: a drive root or one of the
+// shell's own roots. Its creation day would say nothing about the product.
+bool IsVagueLocation(const std::wstring& loc) {
+    std::wstring low = ToLower(loc);
+    while (low.size() > 3 && (low.back() == L'\\' || low.back() == L'/')) low.pop_back();
+    if (low.size() < 3) return true;
+    if (low.size() == 3 && low[1] == L':') return true;   // a drive root
+    std::vector<std::wstring> roots;
+    auto add = [&roots](const wchar_t* env, const wchar_t* tail) {
+        const DWORD n = GetEnvironmentVariableW(env, nullptr, 0);
+        if (n == 0) return;
+        std::wstring v(n, L'\0');
+        GetEnvironmentVariableW(env, v.data(), n);
+        v.resize(n - 1);
+        if (tail) v += tail;
+        roots.push_back(ToLower(v));
+    };
+    add(L"SystemDrive", L"\\Program Files");
+    add(L"SystemDrive", L"\\Program Files (x86)");
+    add(L"ProgramData", nullptr);
+    add(L"SystemRoot", nullptr);
+    add(L"USERPROFILE", nullptr);
+    add(L"LOCALAPPDATA", nullptr);
+    add(L"APPDATA", nullptr);
+    for (const auto& r : roots) {
+        if (low == r) return true;
+    }
+    return false;
+}
+
+std::wstring FolderCreatedDate(const std::wstring& loc) {
+    if (loc.empty() || IsVagueLocation(loc)) return {};
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (!GetFileAttributesExW(LongPath(fs::path(loc)).c_str(), GetFileExInfoStandard, &fad)) return {};
+    if (!(fad.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return {};
+    return IsoDateFromFiletime(fad.ftCreationTime);
+}
+
+// Which date to believe when two registrations of one product disagree.
+int DateRank(InstallDateSource s) {
+    switch (s) {
+        case InstallDateSource::Registered:
+        case InstallDateSource::Package:       return 3;
+        case InstallDateSource::FolderCreated: return 2;
+        case InstallDateSource::RegistryKey:   return 1;
+        case InstallDateSource::None:          break;
+    }
+    return 0;
+}
+
 void EnumerateUninstall(const HiveSpec& spec, bool includeHidden, std::vector<RawEntry>& out) {
     const REGSAM sam = KEY_READ | (spec.wow64_64Key ? KEY_WOW64_64KEY : 0);
     HKEY hive = nullptr;
@@ -1297,9 +1373,37 @@ void EnumerateUninstall(const HiveSpec& spec, bool includeHidden, std::vector<Ra
         if (e.uninstall.windowsInstaller && name[0] == L'{' && nameLen > 2 && name[nameLen - 1] == L'}') {
             e.uninstall.productCode = name;
         }
+        // v2.31: the day the key was last written — "the last time that the key
+        // or any of its value entries is modified" (RegQueryInfoKeyW).
+        FILETIME written{};
+        if (RegQueryInfoKeyW(k, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                             nullptr, nullptr, &written) == ERROR_SUCCESS) {
+            e.uninstall.keyWriteDate = IsoDateFromFiletime(written);
+        }
         RegCloseKey(k);
 
         if (e.name.empty()) continue;
+        // v2.31: InstallDate is optional — Windows Installer and Inno Setup
+        // write it, most other installers do not. When it is missing, the
+        // earlier of the install folder's creation day and the key's last
+        // write is the best estimate of the first install: an application that
+        // updates itself in place rewrites its key (and its files) but keeps
+        // the folder it was first installed into.
+        if (!e.installDate.empty()) {
+            e.installDateSource = InstallDateSource::Registered;
+        } else {
+            const std::wstring folderDay = FolderCreatedDate(e.installLocation);
+            const std::wstring& keyDay = e.uninstall.keyWriteDate;
+            const bool folder = !folderDay.empty();
+            const bool key = !keyDay.empty();
+            if (folder && (!key || folderDay <= keyDay)) {
+                e.installDate = folderDay;
+                e.installDateSource = InstallDateSource::FolderCreated;
+            } else if (key) {
+                e.installDate = keyDay;
+                e.installDateSource = InstallDateSource::RegistryKey;
+            }
+        }
         e.isUpdate = !parent.empty() || IEquals(releaseType, L"Update") ||
                      IEquals(releaseType, L"Hotfix") || IEquals(releaseType, L"Security Update");
         e.isHidden = systemComponent;
@@ -1320,8 +1424,14 @@ void MergeInto(SoftwareEntry& m, SoftwareEntry& e) {
     // Registry data wins (processed first); fill the gaps from the package.
     if (m.publisher.empty()) m.publisher = e.publisher;
     if (m.installLocation.empty()) m.installLocation = e.installLocation;
-    if (m.installDate.empty()) m.installDate = e.installDate;
+    // v2.31: the better source wins — a registered date or the package's own
+    // install time over either fallback.
+    if (DateRank(e.installDateSource) > DateRank(m.installDateSource)) {
+        m.installDate = e.installDate;
+        m.installDateSource = e.installDateSource;
+    }
     if (m.urlInfo.empty()) m.urlInfo = e.urlInfo;
+    if (m.description.empty()) m.description = e.description;
     if (m.alias.empty()) m.alias = e.alias;
     m.isInbox = m.isInbox || e.isInbox;
     m.isUpdate = m.isUpdate || e.isUpdate;
@@ -1341,6 +1451,9 @@ void MergeInto(SoftwareEntry& m, SoftwareEntry& e) {
     if (mu.productCode.empty()) mu.productCode = eu.productCode;
     if (mu.packageFullName.empty()) mu.packageFullName = eu.packageFullName;
     if (mu.packageFamilyName.empty()) mu.packageFamilyName = eu.packageFamilyName;
+    if (mu.keyWriteDate.empty()) mu.keyWriteDate = eu.keyWriteDate;   // v2.31
+    if (mu.componentId.empty()) mu.componentId = eu.componentId;
+    if (mu.verifyPath.empty()) mu.verifyPath = eu.verifyPath;
     mu.windowsInstaller = mu.windowsInstaller || eu.windowsInstaller;
     mu.innoSetup = mu.innoSetup || eu.innoSetup;
     mu.noRemove = mu.noRemove || eu.noRemove;
@@ -1393,6 +1506,8 @@ InventorySnapshot Scan(const InventoryConfig& cfg, const std::atomic<bool>& canc
                 e.uninstall.packageFullName = p.fullName;
                 e.uninstall.packageFamilyName = p.familyName;
                 e.installDate = p.installedDate;
+                e.installDateSource = e.installDate.empty() ? InstallDateSource::None
+                                                            : InstallDateSource::Package;
                 e.isInbox = IsInboxPackage(p.identityName) || p.signatureKind == 4;
                 e.sources.push_back(SoftwareSource::Appx);
                 if (e.isHidden && !cfg.includeHidden) continue;
@@ -1435,6 +1550,18 @@ InventorySnapshot Scan(const InventoryConfig& cfg, const std::atomic<bool>& canc
         }
     }
 
+    // v2.31: packages and extensions installed at run time. They never merge
+    // with a registered program (an npm package and a program may share a
+    // name), and they keep the category their collector gave them.
+    if (cfg.includeComponents && !cancel.load()) {
+        if (progress) progress(0, 0, L"读取包与扩展…");
+        std::vector<SoftwareEntry> comps = SoftwareComponents::Collect(cfg, cancel, progress);
+        for (auto& c : comps) {
+            entries.push_back(std::move(c));
+            estimates.push_back(0);
+        }
+    }
+
     const size_t total = entries.size();
     for (size_t i = 0; i < entries.size(); ++i) {
         SoftwareEntry& e = entries[i];
@@ -1444,6 +1571,8 @@ InventorySnapshot Scan(const InventoryConfig& cfg, const std::atomic<bool>& canc
         if (ov != overrides.end()) {
             e.category = ov->second;
             e.categoryFromUser = true;
+        } else if (IsComponent(e)) {
+            // keeps its collector's category
         } else {
             e.category = Classify(e.name, e.publisher);
             if (e.category == L"other" && e.isUpdate) e.category = kRuntime;
@@ -1453,7 +1582,7 @@ InventorySnapshot Scan(const InventoryConfig& cfg, const std::atomic<bool>& canc
         if (estimates[i] > 0) {
             e.sizeBytes = estimates[i];
             e.sizeSource = SizeSource::Estimated;
-        } else if (!e.installLocation.empty()) {
+        } else if (!e.installLocation.empty() && !IsComponent(e)) {
             // No registry estimate: measure what is really on disk. A junction
             // (this tool's own 迁移) holds no data itself — measure its target.
             fs::path loc(e.installLocation);
@@ -1497,6 +1626,13 @@ InventorySnapshot Scan(const InventoryConfig& cfg, const std::atomic<bool>& canc
                     static_cast<unsigned long long>(t2 - t1),
                     static_cast<unsigned long long>(GetTickCount64() - t2));
     }
+    // v2.31: a component's folder is measured with a time limit per package —
+    // a big one (a math package with thousands of files) would otherwise hold
+    // the scan for seconds on a cold cache.
+    if (!cancel.load()) {
+        if (progress) progress(0, 0, L"测量包与扩展的体积…");
+        SoftwareSignals::MeasureComponents(entries);
+    }
     SoftwareSignals::Finalize(entries);
 
     // Category order, then name.
@@ -1515,7 +1651,15 @@ InventorySnapshot Scan(const InventoryConfig& cfg, const std::atomic<bool>& canc
             ++snap.arpCount;
         }
         if (HasSource(e, SoftwareSource::Appx)) ++snap.appxCount;
-        snap.totalBytes += e.sizeBytes;
+        // v2.31: packages and extensions are counted and summed apart from the
+        // programs, and their publishers stay out of the "top publishers".
+        const bool component = IsComponent(e);
+        if (component) {
+            ++snap.componentCount;
+            snap.componentBytes += e.sizeBytes;
+        } else {
+            snap.totalBytes += e.sizeBytes;
+        }
         if (e.category == L"other") ++snap.uncategorized;
         snap.categories[e.category] = CategoryLabel(e.category);
         CategoryCount& c = cats[e.category];
@@ -1523,7 +1667,7 @@ InventorySnapshot Scan(const InventoryConfig& cfg, const std::atomic<bool>& canc
         c.label = CategoryLabel(e.category);
         ++c.count;
         c.bytes += e.sizeBytes;
-        if (!e.publisher.empty()) {
+        if (!e.publisher.empty() && !component) {
             CategoryCount& p = pubs[e.publisher];
             p.id = e.publisher;
             p.label = e.publisher;
@@ -1554,8 +1698,8 @@ namespace {
 const wchar_t* const kSchema = L"minisys-software-inventory/1";
 
 bool ParseSource(const std::wstring& k, SoftwareSource& out) {
-    for (SoftwareSource s : { SoftwareSource::Arp64, SoftwareSource::Arp32,
-                              SoftwareSource::ArpUser, SoftwareSource::Appx }) {
+    for (int i = 0; i <= static_cast<int>(SoftwareSource::BrowserExt); ++i) {
+        const SoftwareSource s = static_cast<SoftwareSource>(i);
         if (k == SourceKey(s)) { out = s; return true; }
     }
     return false;
@@ -1575,8 +1719,58 @@ const wchar_t* SourceKey(SoftwareSource s) {
         case SoftwareSource::Arp32:  return L"Arp32";
         case SoftwareSource::ArpUser: return L"ArpUser";
         case SoftwareSource::Appx:   return L"Appx";
+        // v2.31
+        case SoftwareSource::VscodeExt:   return L"VscodeExt";
+        case SoftwareSource::NpmGlobal:   return L"NpmGlobal";
+        case SoftwareSource::PnpmGlobal:  return L"PnpmGlobal";
+        case SoftwareSource::YarnGlobal:  return L"YarnGlobal";
+        case SoftwareSource::BunGlobal:   return L"BunGlobal";
+        case SoftwareSource::PythonPkg:   return L"PythonPkg";
+        case SoftwareSource::UvTool:      return L"UvTool";
+        case SoftwareSource::BrowserExt:  return L"BrowserExt";
     }
     return L"Arp64";
+}
+
+bool IsComponentSource(SoftwareSource s) {
+    return s >= SoftwareSource::VscodeExt;
+}
+
+bool IsComponent(const SoftwareEntry& e) {
+    for (SoftwareSource s : e.sources) {
+        if (IsComponentSource(s)) return true;
+    }
+    return false;
+}
+
+const wchar_t* DateSourceKey(InstallDateSource s) {
+    switch (s) {
+        case InstallDateSource::Registered:    return L"registered";
+        case InstallDateSource::Package:       return L"package";
+        case InstallDateSource::FolderCreated: return L"folder";
+        case InstallDateSource::RegistryKey:   return L"registryKey";
+        case InstallDateSource::None:          break;
+    }
+    return L"none";
+}
+
+std::wstring DateSourceLabel(InstallDateSource s) {
+    switch (s) {
+        case InstallDateSource::Registered:    return L"注册表登记的安装日期";
+        case InstallDateSource::Package:       return L"软件包自己的安装时间";
+        case InstallDateSource::FolderCreated: return L"安装目录的创建时间";
+        case InstallDateSource::RegistryKey:   return L"注册表项最后写入的时间，即安装或最近一次更新";
+        case InstallDateSource::None:          break;
+    }
+    return L"";
+}
+
+InstallDateSource ParseDateSource(const std::wstring& key) {
+    if (key == L"registered") return InstallDateSource::Registered;
+    if (key == L"package") return InstallDateSource::Package;
+    if (key == L"folder") return InstallDateSource::FolderCreated;
+    if (key == L"registryKey") return InstallDateSource::RegistryKey;
+    return InstallDateSource::None;
 }
 
 std::wstring TimestampNow() {
@@ -1686,6 +1880,10 @@ Json SnapshotToJson(const InventorySnapshot& s) {
     summary.Set(L"arp", Json(static_cast<double>(s.arpCount)));
     summary.Set(L"appx", Json(static_cast<double>(s.appxCount)));
     summary.Set(L"uncategorized", Json(static_cast<double>(s.uncategorized)));
+    // v2.31: packages and extensions installed at run time are counted apart
+    // from the programs (the first KPI stays "installed software").
+    summary.Set(L"components", Json(static_cast<double>(s.componentCount)));
+    summary.Set(L"componentBytes", Json(static_cast<double>(s.componentBytes)));
     auto catList = [](const std::vector<CategoryCount>& v) {
         Json arr = Json::Array();
         for (const auto& c : v) {
@@ -1720,6 +1918,12 @@ Json SnapshotToJson(const InventorySnapshot& s) {
         x.Set(L"sizeBytes", Json(static_cast<double>(e.sizeBytes)));
         x.Set(L"sizeSource", Json(SizeKey(e.sizeSource)));
         x.Set(L"installDate", Json(e.installDate));
+        x.Set(L"installDateSource", Json(DateSourceKey(e.installDateSource)));
+        if (!e.description.empty()) x.Set(L"description", Json(e.description));
+        // v2.31: facts, not commands — the day the registration was last written
+        // and the id a component's manager takes travel with the file.
+        if (!e.uninstall.keyWriteDate.empty()) x.Set(L"keyWriteDate", Json(e.uninstall.keyWriteDate));
+        if (!e.uninstall.componentId.empty()) x.Set(L"componentId", Json(e.uninstall.componentId));
         x.Set(L"isInbox", Json(e.isInbox));
         x.Set(L"isUpdate", Json(e.isUpdate));
         x.Set(L"isHidden", Json(e.isHidden));
@@ -1784,6 +1988,14 @@ bool SnapshotFromJson(const Json& j, InventorySnapshot& out, std::wstring& error
         e.sizeBytes = static_cast<unsigned long long>(x.Get(L"sizeBytes").AsNumber());
         e.sizeSource = ParseSize(x.Get(L"sizeSource").AsString());
         e.installDate = x.Get(L"installDate").AsString();
+        e.installDateSource = ParseDateSource(x.Get(L"installDateSource").AsString());
+        // A file from before v2.31 has a date but no source: it was registered.
+        if (e.installDateSource == InstallDateSource::None && !e.installDate.empty()) {
+            e.installDateSource = InstallDateSource::Registered;
+        }
+        e.description = x.Get(L"description").AsString();
+        e.uninstall.keyWriteDate = x.Get(L"keyWriteDate").AsString();
+        e.uninstall.componentId = x.Get(L"componentId").AsString();
         e.isInbox = x.Get(L"isInbox").AsBool(false);
         e.isUpdate = x.Get(L"isUpdate").AsBool(false);
         e.isHidden = x.Get(L"isHidden").AsBool(false);
@@ -1809,13 +2021,20 @@ bool SnapshotFromJson(const Json& j, InventorySnapshot& out, std::wstring& error
         out.entries.push_back(std::move(e));
     }
     out.totalBytes = 0;
+    out.componentBytes = 0;
     out.uncategorized = 0;
-    out.arpCount = out.appxCount = 0;
+    out.arpCount = out.appxCount = out.componentCount = 0;
     out.byCategory.clear();
     out.categories.clear();
     std::map<std::wstring, CategoryCount> catsCount, pubs;
     for (const auto& e : out.entries) {
-        out.totalBytes += e.sizeBytes;
+        // v2.31: the components' size is reported apart from the programs'.
+        if (IsComponent(e)) {
+            ++out.componentCount;
+            out.componentBytes += e.sizeBytes;
+        } else {
+            out.totalBytes += e.sizeBytes;
+        }
         if (e.category == L"other") ++out.uncategorized;
         if (HasSource(e, SoftwareSource::Arp64) || HasSource(e, SoftwareSource::Arp32) ||
             HasSource(e, SoftwareSource::ArpUser)) {
@@ -1828,7 +2047,7 @@ bool SnapshotFromJson(const Json& j, InventorySnapshot& out, std::wstring& error
         c.label = CategoryLabel(e.category);
         ++c.count;
         c.bytes += e.sizeBytes;
-        if (!e.publisher.empty()) {
+        if (!e.publisher.empty() && !IsComponent(e)) {
             CategoryCount& p = pubs[e.publisher];
             p.id = e.publisher;
             p.label = e.publisher;
@@ -1898,6 +2117,10 @@ Json InventoryPageJson(const InventorySnapshot& s) {
     summary.Set(L"arp", Json(static_cast<double>(s.arpCount)));
     summary.Set(L"appx", Json(static_cast<double>(s.appxCount)));
     summary.Set(L"uncategorized", Json(static_cast<double>(s.uncategorized)));
+    // v2.31: packages and extensions installed at run time are counted apart
+    // from the programs (the first KPI stays "installed software").
+    summary.Set(L"components", Json(static_cast<double>(s.componentCount)));
+    summary.Set(L"componentBytes", Json(static_cast<double>(s.componentBytes)));
     auto catList = [](const std::vector<CategoryCount>& v) {
         Json arr = Json::Array();
         for (const auto& c : v) {
@@ -1930,6 +2153,11 @@ Json InventoryPageJson(const InventorySnapshot& s) {
         x.Set(L"sizeBytes", Json(static_cast<double>(e.sizeBytes)));
         x.Set(L"sizeSource", Json(SizeKey(e.sizeSource)));
         x.Set(L"installDate", Json(e.installDate));
+        // v2.31: the report prints "≈" in front of a fallback date and names
+        // the source in the cell's tooltip.
+        x.Set(L"installDateSource", Json(DateSourceKey(e.installDateSource)));
+        x.Set(L"dateNote", Json(DateSourceLabel(e.installDateSource)));
+        x.Set(L"description", Json(e.description));
         x.Set(L"isInbox", Json(e.isInbox));
         x.Set(L"isUpdate", Json(e.isUpdate));
         x.Set(L"isHidden", Json(e.isHidden));

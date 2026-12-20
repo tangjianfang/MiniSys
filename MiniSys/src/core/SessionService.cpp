@@ -195,6 +195,7 @@ Json ScanItemToJson(const ScanItem& it) {
     if (!it.publisher.empty()) j.Set(L"publisher", Json(it.publisher));
     if (!it.sources.empty())   j.Set(L"sources", Json(it.sources));
     if (!it.hints.empty())     j.Set(L"hints", Json(it.hints));
+    if (it.dateApprox)        j.Set(L"dateApprox", Json(true));
     return j;
 }
 
@@ -225,6 +226,7 @@ bool JsonToScanItem(const Json& j, ScanItem& it) {
     it.publisher = j.Get(L"publisher").AsString();
     it.sources   = j.Get(L"sources").AsString();
     it.hints     = j.Get(L"hints").AsString();
+    it.dateApprox = j.Get(L"dateApprox").AsBool(false);
     return !it.path.empty();
 }
 

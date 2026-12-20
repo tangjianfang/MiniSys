@@ -723,5 +723,36 @@ TEST(SoftwareUninstall, ScanRowsJoinTheTagsWithADot) {
     EXPECT_FALSE(SoftwareScanner::FindEntry(orphan, found));
 }
 
+// v2.31: the bar and the line the confirmation shows while the run goes on.
+TEST(SoftwareUninstall, TheProgressBarGivesEveryItemASegmentAndNeverOvershootsIt) {
+    using SoftwareUninstall::kProgressSegment;
+    const size_t none = static_cast<size_t>(-1);
+    const std::vector<int> three = { 0, 0, 0 };
+    EXPECT_EQ(SoftwareUninstall::ProgressPosition(three, 0, 0), 0);
+    // The running item's segment fills with time, but never past itself…
+    EXPECT_NEAR(SoftwareUninstall::ProgressPosition(three, 0, 12000), 632, 3) << "63 % after 12 s";
+    EXPECT_LT(SoftwareUninstall::ProgressPosition(three, 0, 600000), kProgressSegment);
+    // …until it is really finished.
+    EXPECT_EQ(SoftwareUninstall::ProgressPosition({ 1, 0, 0 }, 1, 0), kProgressSegment);
+    // Nothing running (the pause between two items): the finished items only.
+    EXPECT_EQ(SoftwareUninstall::ProgressPosition({ 1, 1, 0 }, none, 9999), 2 * kProgressSegment);
+    // A single item has a bar of its own: not full after "100 % of one".
+    EXPECT_LT(SoftwareUninstall::ProgressPosition({ 0 }, 0, 30000), kProgressSegment);
+    EXPECT_EQ(SoftwareUninstall::ProgressPosition({ 1 }, none, 0), kProgressSegment);
+
+    std::wstring text = SoftwareUninstall::ProgressText(three, 0, 1000, true, false, L"Git 2.45.1", 0);
+    EXPECT_NE(text.find(L"正在静默卸载 1 / 3：Git 2.45.1"), std::wstring::npos) << WideToUtf8(text);
+    EXPECT_EQ(text.find(L"已用"), std::wstring::npos) << "nothing counts from the first second";
+    text = SoftwareUninstall::ProgressText(three, 1, 75000, false, false, L"Steam", 3);
+    EXPECT_NE(text.find(L"正在卸载 2 / 3：Steam"), std::wstring::npos) << WideToUtf8(text);
+    EXPECT_NE(text.find(L"已用 1 分 15 秒"), std::wstring::npos) << WideToUtf8(text);
+    EXPECT_EQ(text.front(), L'◒') << "the spinner turns with the tick";
+    text = SoftwareUninstall::ProgressText({ 1, 0, 0 }, none, 10, false, false, L"", 0);
+    EXPECT_NE(text.find(L"已完成 1 / 3 项，准备下一项"), std::wstring::npos) << WideToUtf8(text);
+    text = SoftwareUninstall::ProgressText({ 1, 0, 0 }, none, 10, false, true, L"", 0);
+    EXPECT_NE(text.find(L"正在停止"), std::wstring::npos) << WideToUtf8(text);
+    EXPECT_TRUE(SoftwareUninstall::ProgressText({}, none, 0, false, false, L"", 0).empty());
+}
+
 } // namespace
 } // namespace minisys

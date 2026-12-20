@@ -12,7 +12,7 @@ namespace cli {
 //   MiniSys.exe search <query> [--path]        (--path = match full path)
 //   MiniSys.exe delete <request-file> [--dry-run]
 //   MiniSys.exe inventory [--out 清单.json] [--html 报表.html]
-//                         [--all] [--no-appx] [--open]
+//                         [--all] [--no-appx] [--no-components] [--open]
 //   MiniSys.exe compare <旧机清单.json> [新机清单.json]
 //                         [--html 报表.html] [--json 结果.json]
 //                         [--include-inbox] [--include-updates] [--open]
@@ -41,6 +41,7 @@ struct Command {
     std::wstring outHtml;            // inventory --html / compare --html
     bool includeHidden = false;      // inventory --all
     bool noAppx = false;             // inventory --no-appx
+    bool noComponents = false;       // inventory --no-components (v2.31)
     bool includeInbox = false;       // compare --include-inbox
     bool includeUpdates = false;     // compare --include-updates
     bool openReport = false;         // --open

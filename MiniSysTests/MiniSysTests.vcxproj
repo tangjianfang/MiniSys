@@ -116,6 +116,7 @@
     <ClCompile Include="tests\SoftwarePresenterTests.cpp" />
     <ClCompile Include="tests\SoftwareUninstallTests.cpp" />
     <ClCompile Include="tests\SoftwareSignalsTests.cpp" />
+    <ClCompile Include="tests\SoftwareComponentsTests.cpp" />
     <ClCompile Include="..\MiniSys\src\core\SessionService.cpp" />
     <ClCompile Include="..\MiniSys\src\core\Settings.cpp" />
     <ClCompile Include="..\MiniSys\src\core\PlanBuilder.cpp" />
@@ -152,6 +153,7 @@
     <ClCompile Include="..\MiniSys\src\core\SoftwareScanner.cpp" />
     <ClCompile Include="..\MiniSys\src\core\SoftwareCompare.cpp" />
     <ClCompile Include="..\MiniSys\src\core\SoftwareSignals.cpp" />
+    <ClCompile Include="..\MiniSys\src\core\SoftwareComponents.cpp" />
     <ClCompile Include="..\MiniSys\src\core\SoftwareUninstall.cpp" />
     <ClCompile Include="..\MiniSys\src\platform\SystemSignals.cpp" />
     <ClCompile Include="..\MiniSys\src\core\ReportHtml.cpp" />

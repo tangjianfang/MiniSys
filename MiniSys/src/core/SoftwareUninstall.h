@@ -45,6 +45,8 @@ struct Plan {
     bool exitCodesKnown = false;    // the exit code follows a documented table
     std::wstring registryKey;       // Uninstall subkey that must disappear
     std::wstring packageFullName;   // MSIX
+    // v2.31: a runtime component is "registered" by its folder on disk
+    std::wstring verifyPath;
     std::vector<std::wstring> warnings;
     std::wstring blockReason;       // non-empty → not offered
     bool recommended = true;        // default checkbox: false = 建议保留
@@ -55,6 +57,9 @@ struct Env {
     // Does `candidate` name an existing file? Gives its full path.
     std::function<bool(const std::wstring& candidate, std::wstring& fullPath)> resolve;
     std::function<bool()> elevated;
+    // v2.31: is a command name on the PATH ("npm.cmd", "code.cmd")? Gives its
+    // full path. Empty = nothing is on the PATH (the tests' environments).
+    std::function<bool(const std::wstring& name, std::wstring& fullPath)> onPath;
 };
 Env DefaultEnv();
 
@@ -92,6 +97,7 @@ struct LaunchSpec {
     std::wstring logPath;
     bool elevated = false;   // go through ShellExecuteEx "runas" (the UAC prompt)
     bool silent = false;     // a 20-minute timeout instead of an unlimited wait
+    bool noConsole = false;  // v2.31: a package manager's command runs without a console window
 };
 
 struct LaunchResult {
@@ -150,6 +156,22 @@ struct Verdict {
 };
 
 Verdict Judge(const Plan& plan, const LaunchResult& lr, bool stillRegistered);
+
+// ---- what the confirmation shows while the run goes on (v2.31) ----------------------
+// One segment of the bar per item. The segment of the item being uninstalled
+// fills the way a browser's bar does — quickly at first, never to its end
+// until the item really is over — because nothing can know how far an
+// uninstaller has got. A silent one shows no window of its own, so this bar
+// and the line over it are all the user sees.
+constexpr int kProgressSegment = 1000;
+// `finished`: one 0/1 per run item; `running`: the item being uninstalled, or
+// anything at or beyond finished.size() when none is.
+int ProgressPosition(const std::vector<int>& finished, size_t running, unsigned long long runningMs);
+// "◐ 正在卸载 2 / 5：Git 2.45.1 · 静默　已用 8 秒", "已完成 2 / 5 项，准备下一项…",
+// "⏹ 正在停止：已完成 2 / 5 项". `tick` only turns the spinner.
+std::wstring ProgressText(const std::vector<int>& finished, size_t running, unsigned long long runningMs,
+                          bool runningSilent, bool stopRequested, const std::wstring& runningName,
+                          unsigned tick);
 
 // Uninstalls the targets one after another (Windows Installer refuses a
 // second concurrent installation). `cancel` is honoured between items only —

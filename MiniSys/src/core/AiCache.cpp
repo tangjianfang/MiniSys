@@ -171,6 +171,7 @@ bool ExportTab(TabId tab, const std::vector<ScanItem>& items,
         // v2.30: 参考 tags — uninstall method, running, autostart, days
         // installed. Advice only: `delete` still refuses this tab.
         if (!it.hints.empty())     j.Set(L"hints", Json(it.hints));
+    if (it.dateApprox)        j.Set(L"dateApprox", Json(true));
         out += WideToUtf8(j.Dump());
         out += "\n";
     }
@@ -239,6 +240,7 @@ bool LoadTab(TabId tab, std::vector<ScanItem>& out, uint64_t& scanAtOut) {
         it.publisher = j.Get(L"publisher").AsString();
         it.sources   = j.Get(L"sources").AsString();
         it.hints     = j.Get(L"hints").AsString();
+    it.dateApprox = j.Get(L"dateApprox").AsBool(false);
         out.push_back(std::move(it));
     }
     return true;

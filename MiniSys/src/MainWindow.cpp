@@ -1751,12 +1751,13 @@ void MainWindow::OnTabChanged() {
                 L"⚠ 旧“隔离区”（各盘 MiniSys.Quarantine）可在本页清空以释放空间；撤销时若原路径已被占用，文件将还原为 *.restored。";
             break;
         case TabId::Software:
-            // v2.29. Three lines: with the summary and the 上次扫描 line the
-            // info card stays under its 6-line cap.
+            // v2.29. Three lines: the card has a 6-line cap and at the minimum
+            // window size every line costs the list 19 px (the layout audit
+            // wants 150 px of list). v2.31: the ≈ of a fallback install date.
             tabInfoText_ =
-                L"读取本机已安装软件（注册表卸载项 + 商店应用），按分类展示、导出报表，并调用各软件自己的卸载程序来卸载。\n"
+                L"读取本机已安装软件（注册表卸载项 + 商店应用）和运行时安装的包与扩展，按分类展示、导出报表；「卸载…」逐项确认后调用其自己的卸载命令。\n"
                 L"· 「参考」列：卸载方式、是否在运行、开机自启、已装天数；筛选框可直接输入这些词（如「运行中」）。双击一行看详情。\n"
-                L"· 「卸载…」：有选中行时只卸载选中行，否则卸载筛选出的全部；逐项确认后才执行。换新电脑用「导出清单 JSON」+「迁移对比…」。";
+                L"· 「安装日期」前的 ≈ 是参考日期：安装目录的创建时间，或注册表项最后写入的时间。有选中行时只卸载选中行，否则卸载筛选出的全部。";
             break;
         default: tabInfoText_.clear(); break;
     }
@@ -1967,6 +1968,9 @@ void MainWindow::OnScanDone() {
     TabId t = svc.LastScanTab();
     const bool onScanTab = (t == CurrentTab());
     if (onScanTab && ActivePresenter()) ActivePresenter()->OnScanDone();
+    // v2.31: 卸载 was clicked on a list that had no commands behind it — the
+    // confirmation for the rows picked then opens now that the list is real.
+    if (t == TabId::Software && !swPendingUninstall_.empty()) ContinueUninstallAfterScan();
     // v2.3: after an index build, re-apply the pending search query.
     if (t == TabId::Search) {
         if (onScanTab && VolumeIndex::AnyValid()) {
@@ -2006,17 +2010,26 @@ void MainWindow::OnScanDone() {
     // breakdown).
     if (t == TabId::Software) {
         const auto& items = svc.Results(t);
-        unsigned long long bytes = 0;
-        size_t other = 0;
+        unsigned long long bytes = 0, compBytes = 0;
+        size_t other = 0, components = 0;
         for (const auto& it : items) {
+            // v2.31: packages and extensions are summed apart from the programs.
+            if (SoftwareInventory::IsComponentCategory(it.category)) {
+                ++components;
+                compBytes += it.sizeBytes;
+                continue;
+            }
             bytes += it.sizeBytes;
             if (it.category == L"other") ++other;
         }
         if (!items.empty()) {
-            composed += FormatW(L"已安装软件 %zu 项 / %s", items.size(),
+            composed += FormatW(L"已安装软件 %zu 项 / %s", items.size() - components,
                                 FormatSize(bytes).c_str());
+            if (components) {
+                composed += FormatW(L"，另有 %zu 个包与扩展 / %s", components, FormatSize(compBytes).c_str());
+            }
             if (other) composed += FormatW(L"，其中未分类 %zu 项（右键可归类）", other);
-            composed += L"。本页只读，可导出报表或做迁移对比。\n";
+            composed += L"。可导出报表或做迁移对比；筛选之后可点「卸载…」。\n";
         }
     }
 
@@ -3079,11 +3092,6 @@ void MainWindow::OnSoftwareOpenDir() {
 void MainWindow::OnSoftwareUninstall() {
     auto* sp = Software();
     if (!sp) return;
-    // A list restored from an earlier session has no commands behind it.
-    if (SoftwareScanner::LastSnapshot().entries.empty()) {
-        ShowHint(L"ℹ 这份清单是上次会话留下的缓存。请先点「扫描」，再卸载。");
-        return;
-    }
     // Selected rows when there are any, otherwise everything the filter shows.
     std::vector<const ScanItem*> picked;
     for (int i = ListView_GetNextItem(h_.list, -1, LVNI_SELECTED); i >= 0;
@@ -3093,12 +3101,41 @@ void MainWindow::OnSoftwareUninstall() {
     if (picked.empty()) {
         for (const auto& it : sp->Snapshot()) picked.push_back(&it);
     }
+    auto& svc = SessionService::Instance();
+    // A list restored from an earlier session has no commands behind it. Read
+    // the machine again and open the confirmation for the picked rows then —
+    // one click, not a hint that sends the user to the 扫描 button first.
+    if (SoftwareScanner::LastSnapshot().entries.empty()) {
+        swPendingUninstall_.clear();
+        for (const ScanItem* it : picked) swPendingUninstall_.emplace_back(it->uid, it->version);
+        if (swPendingUninstall_.empty()) {
+            ShowHint(L"ℹ 列表里没有软件。先点「扫描」读取本机已安装的软件。");
+            return;
+        }
+        if (svc.IsScanning() && svc.LastScanTab() == TabId::Software) {
+            ShowHint(FormatW(L"ℹ 清单正在读取，读完后自动打开所选 %zu 项的卸载确认…",
+                             swPendingUninstall_.size()));
+        } else if (svc.IsBusy()) {
+            swPendingUninstall_.clear();
+            ShowHint(L"ℹ 这份清单是上次会话留下的缓存，没有卸载命令；等当前任务结束后点「扫描」重新读取，再卸载。");
+        } else {
+            ShowHint(FormatW(L"ℹ 这份清单是上次会话留下的缓存，没有卸载命令——正在重新读取，"
+                             L"读完后自动打开所选 %zu 项的卸载确认…",
+                             swPendingUninstall_.size()));
+            OnScan();
+        }
+        return;
+    }
     std::vector<SoftwareUninstall::Target> targets;
     for (const ScanItem* it : picked) {
         SoftwareEntry e;
         if (!SoftwareScanner::FindEntry(*it, e)) continue;
         targets.push_back(SoftwareUninstall::MakeTarget(e));
     }
+    OpenUninstallDialog(std::move(targets));
+}
+
+void MainWindow::OpenUninstallDialog(std::vector<SoftwareUninstall::Target> targets) {
     if (targets.empty()) {
         ShowHint(L"ℹ 列表里没有软件。先点「扫描」读取本机已安装的软件。");
         return;
@@ -3119,6 +3156,30 @@ void MainWindow::OnSoftwareUninstall() {
         });
     // The list is stale once anything ran: read it again from the machine.
     if (result.ran) OnScan();
+}
+
+void MainWindow::ContinueUninstallAfterScan() {
+    const size_t picked = swPendingUninstall_.size();
+    std::vector<SoftwareUninstall::Target> targets;
+    const auto snap = SoftwareScanner::LastSnapshot();
+    for (const auto& key : swPendingUninstall_) {
+        for (const auto& e : snap.entries) {
+            if (e.matchKey != key.first || e.version != key.second) continue;
+            targets.push_back(SoftwareUninstall::MakeTarget(e));
+            break;
+        }
+    }
+    swPendingUninstall_.clear();
+    if (targets.empty()) {
+        ShowHint(snap.entries.empty() ? L"ℹ 清单没有读取完成，无法卸载——请先点「扫描」。"
+                                      : L"ℹ 重新读取后，清单里找不到所选的软件（可能已被卸载）。");
+        return;
+    }
+    if (targets.size() < picked) {
+        ShowHint(FormatW(L"ℹ 所选 %zu 项中有 %zu 项已不在清单里；其余 %zu 项见卸载确认。", picked,
+                         picked - targets.size(), targets.size()));
+    }
+    OpenUninstallDialog(std::move(targets));
 }
 
 void MainWindow::OnUninstallDone() {

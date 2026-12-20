@@ -1,6 +1,6 @@
 ---
 name: minisys-cleanup
-description: 用 MiniSys CLI 做磁盘清理与软件盘点。清理：扫描 → AI 评估 → 受控永久删除；盘点：已安装软件清单、分类、报表，以及换电脑时新旧电脑软件逐项核对。当用户要求清理磁盘、清理 C 盘、释放空间、删除垃圾/临时/缓存文件、清理开发缓存（npm/pip/Maven 等）、找大文件或重复文件；或要列出/导出本机装了哪些软件、出软件清单或分类报表、换电脑、迁移到新电脑、核对新旧电脑软件差异、问"新电脑上软件装齐了没"；或要卸载软件、批量卸载、清理不用的软件、问某个软件能不能卸 / 卸载要注意什么（用 inventory 的参考信息给建议并指出风险；卸载本身在 MiniSys 界面里逐项确认，CLI 不执行卸载）；或提到 MiniSys、磁盘又满了时使用——即使用户没有明说"清理"或"清单"二字。
+description: 用 MiniSys CLI 做磁盘清理与软件盘点。清理：扫描 → AI 评估 → 受控永久删除；盘点：已安装软件清单、分类、报表，以及换电脑时新旧电脑软件逐项核对；v2.31 起也列出运行时安装的包与扩展（npm 等全局包、pip 包、VS Code 扩展、浏览器扩展），安装日期带来源。当用户要求清理磁盘、清理 C 盘、释放空间、删除垃圾/临时/缓存文件、清理开发缓存（npm/pip/Maven 等）、找大文件或重复文件；或要列出/导出本机装了哪些软件、出软件清单或分类报表、换电脑、迁移到新电脑、核对新旧电脑软件差异、问"新电脑上软件装齐了没"、看装了哪些全局 npm 包 / pip 包 / VS Code 或浏览器扩展；或要卸载软件、批量卸载、清理不用的软件、全局包或扩展、问某个软件能不能卸 / 卸载要注意什么（用 inventory 的参考信息给建议并指出风险；卸载本身在 MiniSys 界面里逐项确认，CLI 不执行卸载）；或提到 MiniSys、磁盘又满了时使用——即使用户没有明说"清理"或"清单"二字。
 ---
 
 # MiniSys 磁盘清理与软件盘点（CLI 中间件）
@@ -149,12 +149,12 @@ HTML 报表导出的 request 同样适用此通道。
 - **禁止**：VS 安装包缓存（`ProgramData\Microsoft\VisualStudio\Packages`）、
   `C:\Windows\Installer`、注册表、`~/.cargo` 本体——官方明确不可删。
 
-## 软件盘点与换电脑核对（v2.29 只读；v2.30 加卸载参考信息）
+## 软件盘点与换电脑核对（v2.29 只读；v2.30 加卸载参考信息；v2.31 加包与扩展、日期来源）
 
 两个命令：`inventory`（本机装了什么）和 `compare`（新旧电脑差什么）。
-它们只读注册表和软件包列表、写报表文件，不删任何东西、不写共享缓存，
-所以 GUI 开着也能跑。报表是自包含的单个 HTML，拷到没装 MiniSys 的电脑上
-也能直接打开。v2.30 起 `inventory` 每一项还带卸载方式和参考信息，用法见 C。
+它们只读注册表、软件包列表和各包管理器的登记文件、写报表文件，不删任何东西、
+不写共享缓存，所以 GUI 开着也能跑。报表是自包含的单个 HTML，拷到没装 MiniSys
+的电脑上也能直接打开。v2.30 起 `inventory` 每一项还带卸载方式和参考信息，用法见 C。
 
 ### A. 用户要看本机装了哪些软件 / 要一份清单或报表
 
@@ -162,14 +162,27 @@ HTML 报表导出的 request 同样适用此通道。
 minisys inventory                      # 清单 JSON + 分析报表 HTML，默认写到桌面
 minisys inventory --out 清单.json --html 报表.html --open   # 指定路径并打开报表
 minisys inventory --all                # 连隐藏组件（SystemComponent）一起列
+minisys inventory --no-components      # 只要程序和商店应用，不要包与扩展
 ```
 
-- 读输出的「共 N 项 / 体积（注册表 x，商店应用 y，未分类 z）」一行给摘要；
-  要分类明细就读 JSON 的 `summary.byCategory` 和 `entries[]`。
+- 读输出的「共 N 项 / 体积（程序 P，包与扩展 C；注册表 x，商店应用 y，未分类 z）」
+  一行给摘要。**数软件用「程序 P」**：「共 N 项」把包与扩展也算进去了。要分类明细
+  就读 JSON 的 `summary.byCategory` 和 `entries[]`。
+- **「包与扩展」是运行时安装的东西**（v2.31）：VS Code 扩展、npm / pnpm / yarn / bun
+  的全局包、Python 包、Chrome / Edge 的扩展。它们没有安装程序，是读各自管理器的
+  登记文件得来的。判断一项是不是：`sources` 里有 `VscodeExt`、`NpmGlobal`、
+  `PnpmGlobal`、`YarnGlobal`、`BunGlobal`、`PythonPkg`、`UvTool`、`BrowserExt` 之一，
+  或 `category` 是 `vscodeext` / `nodepkg` / `pypkg` / `browserext`。Python 包很多是
+  别的包带进来的依赖，不要当成"用户装的软件"逐个汇报——按分类给个数，用户问起再列。
+- **安装日期带「≈」的是参考值**：厂商没登记 `InstallDate` 时，取安装目录的创建时间
+  或注册表项最后写入的时间（后者可能是最近一次更新的日期）。`installDateSource`
+  写明来源：`registered` / `package` 准确，`folder` / `registryKey` 是参考，`none`
+  表示没有日期。回答"什么时候装的"要带上这个限定。
 - 未分类的条目（`category = "other"`）在对话里列出来，告诉用户可以在
   MiniSys 界面「软件清单」页右键「归类为」，分类会记在
   `%LOCALAPPDATA%\MiniSys\software-categories.json`，以后每次扫描都生效。
-- 体积带「估算」口径：注册表 `EstimatedSize` 是安装器自报的，报表里用 `≈` 标出。
+- 体积带「估算」口径：注册表 `EstimatedSize` 是安装器自报的，Python 包是安装记录
+  `RECORD` 的合计（不含 `.pyc`），报表里用 `≈` 标出。
 
 ### B. 用户要换电脑 / 核对新旧电脑的软件
 
@@ -216,8 +229,13 @@ minisys compare "MiniSys-清单-OLD-PC-20261218-090000.json"
   先列出要装的清单，等用户确认，不要自行执行安装命令。**
 - 有一对「缺失 + 新增」名称几乎一样时，多半是同一软件两台电脑的登记名
   写法不同，按同一个软件处理并在汇报里说明。
+- 旧机清单里的包与扩展也参与核对（v2.31）：新机没有的列为 `MISSING`。汇报时按
+  `category` 把它们和程序分成两组——程序给 `winget` 建议，包与扩展给各自管理器的
+  命令（`npm i -g <包>`、`code --install-extension <id>`、`pip install <包>`），它们
+  通常要用装它们的那个工具装回。用户只想核对软件时，让旧机用
+  `inventory --no-components` 重新导出。
 
-### C. 用户要卸载软件 / 问某个软件能不能卸（v2.30）
+### C. 用户要卸载软件 / 问某个软件能不能卸（v2.30；v2.31 加包与扩展）
 
 **CLI 没有 `uninstall`，`delete` 也不接受软件清单。** 卸载只能在 MiniSys 界面的
 「软件清单」页做（「卸载…」按钮或右键「卸载…」），因为每一项都要用户确认。
@@ -234,7 +252,7 @@ minisys inventory --out 清单.json --html 报表.html   # 指定路径；不给
 
 | 字段 | 怎么读 |
 |---|---|
-| `uninstall.method` | `msi`（Windows Installer）、`inno`（Inno Setup）、`quiet`（厂商登记了静默命令）可以静默卸载；`store` 是商店应用，卸载会连带删除它的应用数据；`vendor` 只能显示它自己的卸载界面；`none` 没有登记卸载命令，得去系统设置 |
+| `uninstall.method` | `msi`（Windows Installer）、`inno`（Inno Setup）、`quiet`（厂商登记了静默命令）可以静默卸载；`store` 是商店应用，卸载会连带删除它的应用数据；`vendor` 只能显示它自己的卸载界面；`npm`（npm 全局包）和 `vscode`（VS Code 扩展）由 MiniSys 在界面里执行 `npm uninstall -g` / `code --uninstall-extension`，没有界面；`none` 是没有登记卸载命令（去系统设置），或是 MiniSys 不代为卸载的包——pip、uv、pnpm、yarn、bun 的包和浏览器扩展，命令在界面「软件详情」的「不可卸载」一行里 |
 | `hints[]` | 先看有没有「建议保留（运行库 / 驱动 / 安全软件 / 系统自带 / 更新）」或「不可卸载」——有的不要建议卸载；「运行中 N」「服务 N」「服务/驱动 N」「开机自启」「需管理员」是卸载前要提醒的事 |
 | `installedDays` | 装了多少天；`-1` 表示未知 |
 
@@ -243,6 +261,14 @@ minisys inventory --out 清单.json --html 报表.html   # 指定路径；不给
 在「软件清单」页筛选出要卸的软件，点「卸载…」；对话框会列出每一项将执行的确切命令，
 「建议保留」的默认不勾选，确认后逐项调用软件自己的卸载程序。卸载完成后页面自动
 重新扫描，再跑一次 `inventory` 就能核对结果。
+
+- 刚打开 MiniSys、页面还是上次留下的清单时，右键「卸载…」也能用：它自动重新读取，
+  读完后直接弹出所选行的确认。
+- 勾选「静默卸载」后对话框有一条进度条（每项一段）。它按时间推进，不是卸载程序的
+  真实进度——卸载程序不报告进度。
+- **不要替用户执行 `pip uninstall`**：MiniSys 不核对包之间的依赖，卸掉一个可能弄坏
+  依赖它的包。用户要清理 Python 包时，先说明这一点，把命令（界面「软件详情」里有）
+  交给用户自己执行。
 
 ## 退出码与常见情况
 

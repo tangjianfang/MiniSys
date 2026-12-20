@@ -1,6 +1,7 @@
 #pragma once
 #include "core/TabId.h"
 #include "core/Settings.h"
+#include "core/SoftwareUninstall.h"   // v2.31: Target (the uninstall confirmation)
 #include "ui/UiHandles.h"
 #include "ui/Presenters.h"
 
@@ -118,6 +119,13 @@ private:
     void OnSoftwareUninstall();
     void OnSoftwareDetail();
     void OnUninstallDone();                   // WM_APP_UNINSTALL_DONE
+    // v2.31: the confirmation itself, and what happens when 卸载 is clicked on
+    // a list with no commands behind it (one restored from an earlier session):
+    // the machine is read again and the confirmation opens for the rows that
+    // were picked — (match key, version) — once that scan is done.
+    void OpenUninstallDialog(std::vector<SoftwareUninstall::Target> targets);
+    void ContinueUninstallAfterScan();
+    std::vector<std::pair<std::wstring, std::wstring>> swPendingUninstall_;
 
     TabId prevTab_ = TabId::Junk;             // v2.29: for the search-box swap
     // The search tab's query while the 软件清单 filter occupies the edit box.

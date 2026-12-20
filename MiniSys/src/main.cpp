@@ -274,8 +274,9 @@ int CmdInventory(const minisys::cli::Command& c) {
     minisys::InventoryConfig cfg;
     cfg.includeHidden = c.includeHidden;
     cfg.includeAppx = !c.noAppx;
+    cfg.includeComponents = !c.noComponents;   // v2.31
     cfg.toolVersion = MINISYS_VERSION_TITLE;
-    wprintf(L"[inventory] 正在读取已安装软件…\n");
+    wprintf(L"[inventory] 正在读取已安装软件与包、扩展…\n");
 
     std::wstring err;
     std::atomic<bool> cancel(false);
@@ -320,8 +321,10 @@ int CmdInventory(const minisys::cli::Command& c) {
     }
 
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0);
-    wprintf(L"[inventory] 共 %zu 项 / %s（注册表 %zu，商店应用 %zu，未分类 %zu），用时 %lld ms%s\n",
+    // v2.31: programs and packages/extensions are counted apart; the size is the programs'.
+    wprintf(L"[inventory] 共 %zu 项 / %s（程序 %zu，包与扩展 %zu；注册表 %zu，商店应用 %zu，未分类 %zu），用时 %lld ms%s\n",
             snap.entries.size(), minisys::FormatSize(snap.totalBytes).c_str(),
+            snap.entries.size() - snap.componentCount, snap.componentCount,
             snap.arpCount, snap.appxCount, snap.uncategorized,
             static_cast<long long>(ms.count()), c.includeHidden ? L"，含隐藏组件" : L"");
     if (rc == 0 && c.openReport && !OpenInBrowser(htmlFile)) {

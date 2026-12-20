@@ -54,9 +54,17 @@ struct DlgState {
     Phase phase = Phase::Confirm;
     bool silent = false;
     bool closeWhenDone = false;
+    // True while the list is being filled: every row's checkbox changes the
+    // item state, and answering each of those with a summary over all rows
+    // made opening the dialog quadratic (428 rows: half a minute of silence).
+    bool filling = false;
     std::vector<int> rowState;        // one per list row
     std::vector<int> runRow;          // run item index → list row
     std::vector<int> runProgress;     // run item index → 1 once finished
+    std::vector<int> runSilent;       // run item index → 1 when its plan is silent
+    size_t running = static_cast<size_t>(-1);   // the run item being uninstalled
+    ULONGLONG runningSince = 0;                  // GetTickCount64() when it began
+    unsigned tick = 0;                           // turns the spinner
     SoftwareUninstall::Summary summary;
 
     HWND list = nullptr;
@@ -165,9 +173,8 @@ void UpdateConfirmSummary(DlgState& st) {
         if (!ListView_GetCheckState(st.list, static_cast<int>(i))) continue;
         ++ticked;
         bytes += t.entry.sizeBytes;
-        if (SoftwareUninstall::BuildPlan(t.entry, SoftwareUninstall::Options{ st.silent }).needsElevation) {
-            ++elevation;
-        }
+        // The plan every target was built with; only MSI sets this.
+        if (t.plan.needsElevation) ++elevation;
     }
     std::wstring text = L"已选 " + std::to_wstring(ticked) + L" 项";
     if (bytes) text += L" · 预计释放约 " + FormatSize(bytes);
@@ -180,17 +187,17 @@ void UpdateConfirmSummary(DlgState& st) {
 void SetPhase(DlgState& st, Phase phase) {
     st.phase = phase;
     const bool confirm = phase == Phase::Confirm;
-    const bool running = phase == Phase::Running;
     for (HWND c : { st.detail, st.silentChk, st.btnGo }) {
         if (c) ShowWindow(c, confirm ? SW_SHOW : SW_HIDE);
     }
     if (st.log) ShowWindow(st.log, confirm ? SW_HIDE : SW_SHOW);
-    if (st.prog) ShowWindow(st.prog, running ? SW_SHOW : SW_HIDE);
+    // The bar stays after the run: full, or red where something went wrong.
+    if (st.prog) ShowWindow(st.prog, confirm ? SW_HIDE : SW_SHOW);
     if (st.btnCancel) ShowWindow(st.btnCancel, phase == Phase::Done ? SW_HIDE : SW_SHOW);
     for (HWND c : { st.btnClose, st.btnRescan }) {
         if (c) ShowWindow(c, phase == Phase::Done ? SW_SHOW : SW_HIDE);
     }
-    if (st.btnCancel) SetWindowTextW(st.btnCancel, running ? L"停止后续" : L"取消");
+    if (st.btnCancel) SetWindowTextW(st.btnCancel, phase == Phase::Running ? L"停止后续" : L"取消");
     // The last column turns from 参考 into 结果 once the run starts.
     const HWND hdr = st.list ? ListView_GetHeader(st.list) : nullptr;
     if (hdr && Header_GetItemCount(hdr) > kColStatus) {
@@ -203,12 +210,15 @@ void SetPhase(DlgState& st, Phase phase) {
     if (confirm) UpdateConfirmSummary(st);
 }
 
+void UpdateProgress(DlgState& st);
+
 void RequestCancel(DlgState& st) {
     if (st.phase != Phase::Running || st.run->CancelRequested()) return;
     st.run->RequestCancel();
     EnableWindow(st.btnCancel, FALSE);
     SetWindowTextW(st.btnCancel, L"正在停止…");
     AppendLog(st, L"⏹ 当前这一项结束后停止，不再继续后面的项目（不会强行结束正在运行的卸载程序）。");
+    UpdateProgress(st);
 }
 
 void StartRun(HWND h, DlgState& st) {
@@ -234,18 +244,47 @@ void StartRun(HWND h, DlgState& st) {
     st.summary = SoftwareUninstall::Summary{};
     st.runRow = std::move(rows);
     st.runProgress.assign(req.targets.size(), 0);
+    st.runSilent.clear();
+    for (const auto& t : req.targets) st.runSilent.push_back(t.plan.silent ? 1 : 0);
+    st.running = static_cast<size_t>(-1);
+    st.runningSince = 0;
     std::fill(st.rowState.begin(), st.rowState.end(), kStateUnstarted);
     for (const int row : st.runRow) {
         st.rowState[static_cast<size_t>(row)] = kStateQueued;
         SetStatus(st, row, StateGlyph(kStateQueued));
     }
-    SendMessageW(st.prog, PBM_SETRANGE32, 0, static_cast<int>(req.targets.size()));
+    // One segment per item; the range is in segments so a single item has a
+    // bar too (a percent in a 0..1 range looked full after the first one).
+    SendMessageW(st.prog, PBM_SETSTATE, PBST_NORMAL, 0);
+    SendMessageW(st.prog, PBM_SETRANGE32, 0,
+                 static_cast<int>(req.targets.size()) * SoftwareUninstall::kProgressSegment);
     SendMessageW(st.prog, PBM_SETPOS, 0, 0);
     AppendLog(st, L"开始卸载 " + std::to_wstring(req.targets.size()) + L" 项" +
                      (st.silent ? L"（静默模式）。" : L"。") +
                      L"请按各卸载程序自己的提示操作；需要关闭的程序请先保存。");
     SetPhase(st, Phase::Running);
     SetTimer(h, kTimer, 200, nullptr);
+}
+
+// The bar and the line over it, from what is known right now. Called on every
+// tick: the running item's segment fills with time.
+void UpdateProgress(DlgState& st) {
+    const ULONGLONG ms = st.runningSince ? GetTickCount64() - st.runningSince : 0;
+    std::wstring name;
+    bool silent = false;
+    if (st.running < st.runRow.size()) {
+        const SoftwareUninstall::Target& t = st.targets[static_cast<size_t>(st.runRow[st.running])];
+        name = t.entry.name;
+        if (!t.entry.version.empty()) name += L" " + t.entry.version;
+        silent = st.runSilent[st.running] != 0;
+    }
+    const bool stopping = st.run->CancelRequested();
+    SendMessageW(st.prog, PBM_SETPOS,
+                 static_cast<WPARAM>(SoftwareUninstall::ProgressPosition(st.runProgress, st.running, ms)), 0);
+    SendMessageW(st.prog, PBM_SETSTATE, stopping ? PBST_PAUSED : PBST_NORMAL, 0);
+    SetWindowTextW(st.summaryLbl,
+                   SoftwareUninstall::ProgressText(st.runProgress, st.running, ms, silent, stopping, name,
+                                                   st.tick).c_str());
 }
 
 // Applies what the worker reported since the last tick.
@@ -270,18 +309,20 @@ void Pump(DlgState& st, HWND h) {
         SetStatus(st, row, text.c_str());
         if (it.finished) {
             st.runProgress[it.index] = 1;
+            if (st.running == it.index) {
+                st.running = static_cast<size_t>(-1);
+                st.runningSince = 0;
+            }
             AppendLog(st, text + L"　" + name);
         } else {
+            st.running = it.index;
+            st.runningSince = GetTickCount64();
             AppendLog(st, L"▶ " + name);
         }
     }
     for (const auto& n : notes) AppendLog(st, n);
-    int finished = 0;
-    for (int p : st.runProgress) finished += p;
-    if (!st.runProgress.empty()) {
-        SendMessageW(st.prog, PBM_SETPOS,
-                     static_cast<WPARAM>(finished * 100 / static_cast<int>(st.runProgress.size())), 0);
-    }
+    ++st.tick;
+    UpdateProgress(st);
     if (!completed) return;
     KillTimer(h, kTimer);
     SetPhase(st, Phase::Done);
@@ -292,6 +333,11 @@ void Pump(DlgState& st, HWND h) {
     if (summary.cancelled) text += FormatW(L" · 已取消 / 跳过 %zu 个", summary.cancelled);
     if (summary.freedBytes) text += L" · 约释放 " + FormatSize(summary.freedBytes);
     SetWindowTextW(st.summaryLbl, text.c_str());
+    // The bar ends full; red says the list above is worth reading.
+    SendMessageW(st.prog, PBM_SETSTATE,
+                 (summary.failed || summary.notCompleted) ? PBST_ERROR : PBST_NORMAL, 0);
+    SendMessageW(st.prog, PBM_SETPOS,
+                 static_cast<WPARAM>(st.runProgress.size() * SoftwareUninstall::kProgressSegment), 0);
     AppendLog(st, text);
     if (st.closeWhenDone) DestroyWindow(h);
 }
@@ -333,9 +379,11 @@ LRESULT CALLBACK DlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (nm->hwndFrom != st->list || nm->code != LVN_ITEMCHANGED) break;
             const auto* lv = reinterpret_cast<const NMLISTVIEW*>(l);
             const UINT diff = (lv->uChanged & LVIF_STATE) ? (lv->uNewState ^ lv->uOldState) : 0;
-            if (st->phase != Phase::Confirm) break;
-            if (diff & LVIS_SELECTED) UpdateDetail(*st);
-            if (diff & LVIS_STATEIMAGEMASK) UpdateConfirmSummary(*st);
+            // While the list is being filled every row changes state.
+            if (!st->filling && st->phase == Phase::Confirm) {
+                if (diff & LVIS_SELECTED) UpdateDetail(*st);
+                if (diff & LVIS_STATEIMAGEMASK) UpdateConfirmSummary(*st);
+            }
             break;
         }
         case WM_TIMER:
@@ -405,7 +453,7 @@ Result Show(HWND owner, HINSTANCE inst, std::vector<SoftwareUninstall::Target> t
     // frame are added by AdjustWindowRectEx. Sizing the window itself instead
     // put the buttons below its bottom edge.
     RECT outer{ 0, 0, cw, px + introH + UiScale(owner, 8) + listH + UiScale(owner, 8) + UiScale(owner, 86) +
-                           UiScale(owner, 26) + UiScale(owner, 30) + bh + px };
+                           UiScale(owner, 26) + UiScale(owner, 22) + UiScale(owner, 24) + bh + px };
     AdjustWindowRectEx(&outer, WS_POPUPWINDOW | WS_CAPTION, FALSE, WS_EX_DLGMODALFRAME);
     const int W = outer.right - outer.left;
     const int H = outer.bottom - outer.top;
@@ -457,6 +505,7 @@ Result Show(HWND owner, HINSTANCE inst, std::vector<SoftwareUninstall::Target> t
         lc.cx = inner - used - UiScale(owner, 6);
         ListView_InsertColumn(st.list, kColStatus, &lc);
     }
+    st.filling = true;
     for (size_t i = 0; i < st.targets.size(); ++i) {
         const SoftwareUninstall::Target& t = st.targets[i];
         const int row = static_cast<int>(i);
@@ -479,6 +528,7 @@ Result Show(HWND owner, HINSTANCE inst, std::vector<SoftwareUninstall::Target> t
             ListView_SetItemState(st.list, row, INDEXTOSTATEIMAGEMASK(0), LVIS_STATEIMAGEMASK);
         }
     }
+    st.filling = false;
     y += listH + UiScale(owner, 8);
 
     // ---- under the list: the selected row's command, or the run's log ---------
@@ -493,15 +543,18 @@ Result Show(HWND owner, HINSTANCE inst, std::vector<SoftwareUninstall::Target> t
         px, y, inner, UiScale(owner, 78), kIdLog);
     y += UiScale(owner, 86);
     st.silentChk = mk(L"BUTTON",
-        L"静默卸载（仅 Windows Installer、Inno Setup、商店应用和登记了静默卸载命令的软件；"
-        L"其余仍会显示它自己的卸载界面）",
+        L"静默卸载（Windows Installer、Inno Setup、商店应用及登记了静默命令的软件；其余仍显示自己的界面；"
+        L"npm 包与 VS Code 扩展只有命令行）",
         WS_CHILD | WS_TABSTOP | BS_AUTOCHECKBOX, px, y, inner, UiScale(owner, 22), kIdSilent);
     y += UiScale(owner, 26);
-    st.summaryLbl = mk(L"STATIC", L"", WS_CHILD | WS_VISIBLE, px, y, inner - UiScale(owner, 224),
+    // v2.31: the line says what is being uninstalled and for how long, the bar
+    // under it takes the whole width — a silent uninstaller shows nothing of
+    // its own, so these two are what tells the user it is working.
+    st.summaryLbl = mk(L"STATIC", L"", WS_CHILD | WS_VISIBLE, px, y, inner,
                        UiScale(owner, 20), kIdSummary);
-    st.prog = mk(PROGRESS_CLASSW, L"", WS_CHILD, cw - px - UiScale(owner, 210), y + UiScale(owner, 4),
-                 UiScale(owner, 210), UiScale(owner, 12), kIdProg);
-    y += UiScale(owner, 30);
+    y += UiScale(owner, 22);
+    st.prog = mk(PROGRESS_CLASSW, L"", WS_CHILD, px, y, inner, UiScale(owner, 16), kIdProg);
+    y += UiScale(owner, 24);
 
     // ---- buttons: no default button — Enter never starts an uninstall ----------
     st.btnGo = mk(L"BUTTON", L"开始卸载", WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,

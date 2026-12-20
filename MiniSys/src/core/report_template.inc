@@ -116,7 +116,10 @@ var STATUS = {
 };
 var STATUS_ORDER = ['MISSING', 'PARTIAL', 'VERSION', 'EXTRA', 'MATCHED', 'SKIPPED'];
 var ACTIONABLE = { MISSING: 1, PARTIAL: 1, VERSION: 1 };
-var SOURCE_LABEL = { Arp64: '系统(64位)', Arp32: '系统(32位)', ArpUser: '当前用户', Appx: '商店应用' };
+var SOURCE_LABEL = { Arp64: '系统(64位)', Arp32: '系统(32位)', ArpUser: '当前用户', Appx: '商店应用',
+  // v2.31: packages and extensions installed at run time
+  VscodeExt: 'VS Code 扩展', NpmGlobal: 'npm 全局', PnpmGlobal: 'pnpm 全局', YarnGlobal: 'yarn 全局',
+  BunGlobal: 'bun 全局', PythonPkg: 'Python 包', UvTool: 'uv 工具', BrowserExt: '浏览器扩展' };
 var SIZE_MARK = { Estimated: '≈ ', Measured: '', Unknown: '' };
 
 // ---------- 基础工具 ----------
