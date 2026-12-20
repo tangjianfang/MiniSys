@@ -28,19 +28,24 @@ std::filesystem::path Dir();
 void SetDirForTesting(const std::filesystem::path& p);
 
 // Stable file stem per tab ("junk", "search", "largefiles", "apps",
-// "foldertree"). History is NOT exported (OperationLog is its own store).
+// "foldertree", and v2.29's read-only "software"). History is NOT exported
+// (OperationLog is its own store).
 std::wstring TabStem(TabId tab);
 
 // Write one tab's current rows (tmp + atomic rename; empty list writes a
 // header-only file so the AI can tell "scanned, nothing found" from
 // "never scanned" — no file at all). `scanAt` is the SessionService
-// LastScanAt FILETIME (0 = unknown).
+// LastScanAt FILETIME (0 = unknown). The 软件清单 rows carry their
+// matchKey / version / publisher / sources as extra columns.
 bool ExportTab(TabId tab, const std::vector<ScanItem>& items,
                uint64_t scanAt, bool fromCache);
 
 // Parse results-<tab>.jsonl back into ScanItems (loads only the fields
 // the delete gate needs: path / size / mtime / risk / strategy / group /
-// ruleId / recommended). Returns false when the file is absent/broken.
+// ruleId / recommended — plus the 软件清单 columns when present). Returns
+// false when the file is absent/broken. Loading a file is not permission
+// to delete from it: AiDelete::LoadUniverse leaves results-software.jsonl
+// out on purpose.
 bool LoadTab(TabId tab, std::vector<ScanItem>& out, uint64_t& scanAtOut);
 
 // The little orientation note dropped next to the JSONL files.

@@ -138,6 +138,45 @@ TEST_F(AiDeleteTests, EvaluateGates) {
     EXPECT_EQ(plan.deleteCount, 1u);
 }
 
+// v2.29: the 软件清单 tab's `path` is an install directory. Two of the three
+// layers that keep it out of a delete live in this module (the third is the
+// GUI's exec path) — both are pinned here.
+TEST_F(AiDeleteTests, SoftwareInventoryIsNeverADeleteCandidate) {
+    const fs::path dir = Touch(base_ / L"Git" / L"git.exe", "bin").parent_path();
+
+    // 1) A display-only row is refused wherever it came from.
+    std::vector<ScanItem> universe{UniverseRow(dir)};
+    universe[0].strategy = CleanStrategy::InfoOnly;
+    universe[0].riskLevel = RiskLevel::InfoOnly;
+    std::vector<AiDelete::Request> reqs;
+    AiDelete::Request r;
+    r.path = dir;
+    reqs.push_back(r);
+    auto plan = AiDelete::Evaluate(reqs, universe);
+    ASSERT_EQ(plan.decisions.size(), 1u);
+    EXPECT_EQ(plan.decisions[0].status, AiDelete::Status::SkippedProtected);
+    EXPECT_NE(plan.decisions[0].reason.find(L"只读"), std::wstring::npos);
+    EXPECT_EQ(plan.deleteCount, 0u);
+
+    // 2) results-software.jsonl is not part of the universe at all, while the
+    //    same path in a deletable tab's file is.
+    std::vector<ScanItem> sw{UniverseRow(dir)};
+    sw[0].uid = L"git";
+    ASSERT_TRUE(AiCache::ExportTab(TabId::Software, sw, 1, false));
+    auto loaded = AiDelete::LoadUniverse();
+    bool present = false;
+    for (const auto& it : loaded) present = present || IEquals(it.path.wstring(), dir.wstring());
+    EXPECT_FALSE(present);
+
+    std::vector<ScanItem> search{UniverseRow(dir)};
+    ASSERT_TRUE(AiCache::ExportTab(TabId::Search, search, 1, false));
+    loaded = AiDelete::LoadUniverse();
+    present = false;
+    for (const auto& it : loaded) present = present || IEquals(it.path.wstring(), dir.wstring());
+    EXPECT_TRUE(present);
+    EXPECT_TRUE(fs::exists(dir));
+}
+
 TEST_F(AiDeleteTests, DuplicateGroupKeepsNewestWhenFullyRequested) {
     auto old1 = Touch(base_ / L"old1.bin", "dup");
     auto old2 = Touch(base_ / L"old2.bin", "dup");

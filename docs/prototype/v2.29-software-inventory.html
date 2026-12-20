@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniSys v2.29 原型 — 软件清单与换机迁移核对</title>
+<style>
+:root{--accent:#0067c0;--accentDark:#00549e;--chrome:#f5f6f8;--pill:#e8f1fb;--line:#dcdcdf;
+--ink:#1a1a1a;--muted:#5a5a5a;--warn:#b25000;--miss:#c62828;--extra:#1a7f37}
+*{box-sizing:border-box}
+body{margin:0;padding:24px 28px 60px;background:#eceef1;color:var(--ink);
+font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:17px;margin:34px 0 6px}
+.lead{color:var(--muted);margin:0 0 6px;max-width:1100px}
+.frame{margin-top:12px;padding:14px;background:#fff;border:1px solid var(--line);border-radius:8px}
+.notes{margin:12px 0 0;padding:0;list-style:none;max-width:1100px}
+.notes li{margin:4px 0;padding-left:22px;position:relative;color:#333}
+.notes li b{color:var(--accentDark)}
+.notes li:before{content:attr(data-n);position:absolute;left:0;top:1px;width:16px;height:16px;border-radius:50%;
+background:var(--accent);color:#fff;font-size:11px;line-height:16px;text-align:center}
+.win{width:1100px;height:720px;background:var(--chrome);border:1px solid #a0a4ab;border-radius:8px 8px 0 0;
+overflow:hidden;position:relative;box-shadow:0 6px 24px rgba(0,0,0,.18);user-select:none}
+.titlebar{height:30px;display:flex;align-items:center;padding:0 10px;font-size:12px;color:#222;gap:8px}
+.titlebar .logo{width:16px;height:16px;border-radius:3px;background:linear-gradient(135deg,#5aa2e8,#0067c0)}
+.titlebar .winbtn{margin-left:auto;display:flex;gap:0}
+.titlebar .winbtn span{width:44px;height:30px;display:flex;align-items:center;justify-content:center;color:#333}
+.tabstrip{position:relative;height:28px}
+.tab{position:absolute;top:0;height:28px;padding:0 11px;font-size:12.5px;line-height:28px;color:#444448;white-space:nowrap}
+.tab.sel{background:var(--pill);color:var(--accentDark);font-weight:bold;border-radius:14px}
+.tabstrip .sysbtn{position:absolute;top:1px;height:26px;border:1px solid #c6ccd4;background:#fbfbfc;border-radius:4px;
+font-size:12px;padding:0 8px;line-height:24px;color:#222}
+.btn{position:absolute;height:30px;border:1px solid #c6ccd4;background:#fbfbfc;border-radius:4px;font-size:12.5px;
+display:flex;align-items:center;padding:0 10px;color:#111;white-space:nowrap;gap:6px}
+.btn.primary{border:0;color:#fff;font-weight:bold;justify-content:center;border-radius:5px}
+.btn.filter{background:#e4e4e8;color:#8a8a8e;border-color:#c6c6ca}
+.btn .ico{width:14px;height:14px;border:1.5px solid #555;border-radius:50%;position:relative;display:inline-block}
+.btn .ico:after{content:"";position:absolute;width:6px;height:1.8px;background:#555;transform:rotate(45deg);right:-5px;bottom:-1px}
+.lbl{position:absolute;font-size:12px;color:#222;line-height:22px}
+.edit{position:absolute;height:24px;border:1px solid #7a7a7a;border-radius:3px;background:#fff;font-size:12.5px;
+padding:0 6px;line-height:22px;color:#333;white-space:nowrap;overflow:hidden}
+.edit .cue{color:#777}
+.infocard{position:absolute;background:#fff;border:1px solid var(--line);padding:4px 8px;font-size:12.5px;overflow:hidden}
+.infocard b{color:#1a1a1a}
+.infocard .dim{color:var(--muted)}
+.dash{position:absolute;background:#fff;border:1px solid var(--line);overflow:hidden}
+.dash .cap{position:absolute;left:10px;top:5px;font-size:11.5px;color:var(--muted)}
+.kpi{position:absolute;top:24px;width:104px;height:70px;padding:0 0 0 12px;border-left:2px solid var(--pill)}
+.kpi:first-of-type{border-left-color:var(--accent)}
+.kpi .v{font-size:20px;font-weight:bold;color:#1a1a1a;line-height:26px;white-space:nowrap}
+.kpi:first-of-type .v{color:var(--accent)}
+.kpi .v small{font-size:12px;font-weight:normal;color:var(--muted)}
+.kpi .l{font-size:11.5px;color:var(--muted);line-height:15px}
+.kpi.warn .v{color:var(--warn)}
+.bars{position:absolute;left:452px;right:12px;top:24px}
+.bar{position:relative;height:12px;display:grid;grid-template-columns:118px 1fr 34px;align-items:center;cursor:pointer}
+.bar .t{text-align:right;padding-right:8px;font-size:11px;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .track{height:9px;background:#eef0f3;border-radius:2px;overflow:hidden}
+.bar .fill{height:9px;background:#5aa2e8;border-radius:2px}
+.bar.sel .fill{background:var(--accent)}
+.bar.sel .t{color:var(--accent);font-weight:bold}
+.bar .n{font-size:11px;color:var(--muted);text-align:right}
+.bar:hover .t{text-decoration:underline}
+.list{position:absolute;background:#fff;border:1px solid #7a7a7a;overflow:hidden;font-size:12.5px}
+.list table{border-collapse:collapse;width:100%;table-layout:fixed}
+.list th{height:24px;background:#fff;border-bottom:1px solid #d8d8dc;border-right:1px solid #e4e4e8;font-weight:normal;
+text-align:left;padding:0 6px;white-space:nowrap;overflow:hidden;position:relative;cursor:pointer}
+.list th.r{text-align:right}
+.list th.on:after{content:"▾";position:absolute;right:6px;font-size:10px;color:#555}
+.list td{height:24px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #f1f1f3}
+.list td.r{text-align:right;font-variant-numeric:tabular-nums}
+.list tr:nth-child(even) td{background:#f6f8fa}
+.list tr.sel td{background:#cce4f7}
+.list tr:hover td{background:#e5f0fb}
+.list td .sub{color:#8a8a8e;font-size:11px}
+.list td .tag{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:3px;background:#eef2f7;color:#4a6b8a;margin-left:6px}
+.status{position:absolute;height:22px;border-top:1px solid #c6ccd4;background:#f0f0f2;display:flex;align-items:center;
+font-size:12px;color:#222}
+.status span{padding:0 8px;border-right:1px solid #c6ccd4;white-space:nowrap}
+.menu{position:absolute;z-index:20;min-width:210px;background:#fbfbfc;border:1px solid #c6ccd4;border-radius:6px;
+padding:4px;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.2);display:none}
+.menu.show{display:block}
+.menu .mi{padding:4px 28px 4px 10px;border-radius:4px;white-space:nowrap;position:relative;display:flex;justify-content:space-between;gap:18px}
+.menu .mi:hover{background:#e5f0fb}
+.menu .sep{height:1px;background:#dcdcdf;margin:4px 6px}
+.menu .sub{position:absolute;left:100%;top:-5px;min-width:150px;background:#fbfbfc;border:1px solid #c6ccd4;
+border-radius:6px;padding:4px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.menu .mi:hover .sub{display:block}
+.menu .chk:before{content:"✓";position:absolute;left:8px;color:var(--accent)}
+.menu .arrow:after{content:"▸";color:#666;margin-left:auto}
+.mark{position:absolute;z-index:15;display:flex;align-items:flex-start;gap:6px;pointer-events:none}
+.mark i{flex:none;width:20px;height:20px;border-radius:50%;background:var(--warn);color:#fff;font-style:normal;
+font-size:12px;line-height:20px;text-align:center;font-weight:bold;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+iframe.rep{width:100%;height:1500px;border:1px solid var(--line);border-radius:8px;background:#fafafa}
+@media print{body{background:#fff}.win{box-shadow:none}}
+</style>
+</head>
+<body>
+
+<h1>MiniSys v2.29 原型 — 软件清单与换机迁移核对</h1>
+<p class="lead">可点击原型：① 看板条可点选筛选分类；② 筛选框可输入；③ 列标题可排序；④ 在列表行上<b>右键</b>查看「归类为」菜单。
+界面尺寸按 1100×720、100% 缩放绘制，与现有窗口一致。</p>
+
+<h2>A. 新增「软件清单」页（看板 + 明细）</h2>
+<div class="frame">
+  <div class="win" id="win">
+    <div class="titlebar"><span class="logo"></span><span>MiniSys — 磁盘瘦身助手 v2.29 build 143</span>
+      <span class="winbtn"><span>─</span><span>□</span><span>✕</span></span></div>
+    <div class="tabstrip" id="tabs">
+      <span class="sysbtn" style="right:84px">设置…</span>
+      <span class="sysbtn" style="right:0">关于…</span>
+    </div>
+    <div id="body" style="position:relative;height:689px">
+      <div class="btn" id="scan" style="left:8px;top:6px;width:96px"><span class="ico"></span>扫描</div>
+      <div class="btn filter" id="expJson" style="left:112px;top:6px;width:124px">导出清单 JSON…</div>
+      <div class="btn filter" id="expHtml" style="left:244px;top:6px;width:156px">导出报表 HTML…</div>
+      <div class="btn filter" id="cmp" style="left:408px;top:6px;width:124px">迁移对比…</div>
+      <div class="btn" id="catBtn" style="right:8px;top:6px;width:168px;justify-content:flex-start"><span id="catCap">分类: 全部</span><span style="margin-left:auto">▾</span></div>
+      <div class="lbl" style="left:8px;top:40px;width:40px">筛选:</div>
+      <div class="edit" id="filter" style="left:48px;top:39px;right:184px"><span class="cue">输入名称 / 发布者 / 安装位置 即时筛选</span></div>
+      <div class="infocard" id="info" style="left:8px;right:8px;top:70px;height:24px"><b>已安装 130 项</b> · 体积合计 128.4 GB（注册表估算）　<span class="dim">本页只读：清单项不会进入删除流程。右键可重新归类，归类结果会记住。</span></div>
+      <div class="dash" id="dash" style="left:8px;right:8px;top:100px;height:124px"></div>
+      <div class="list" id="list" style="left:8px;right:8px;top:230px;bottom:30px"></div>
+      <div class="status" style="left:0;right:0;bottom:0"><span> 系统盘 C:\　可用 49.52 GB / 共 474.67 GB</span><span id="stCat"></span><span id="stCount" style="border-right:0"></span></div>
+      <div class="menu" id="menu"></div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li data-n="1"><b>看板</b>：左侧 4 个指标（已安装 / 体积合计 / 传统程序 vs 商店应用 / 未分类），右侧按分类的条形图，<b>点击条形即筛选</b>下方列表，再点一次取消。</li>
+    <li data-n="2"><b>列</b>：分类 · 名称 · 版本 · 发布者 · 大小 · 安装日期 · 来源。名称后的标签标出「系统自带 / 更新 / 已迁移」；「≈」表示体积来自注册表估算。</li>
+    <li data-n="3"><b>只读安全</b>：本页没有复选框、「执行」与「打开所在位置」按钮隐藏；行数据标记为仅提示，任何删除入口都拒绝它。</li>
+    <li data-n="4"><b>右键归类</b>：内置分类规则先自动分类，归类错的可以右键改，选择按「规范化名称」保存，重扫后仍然生效；也可以输入自定义分类名。</li>
+    <li data-n="5"><b>三个导出入口</b>：导出清单 JSON（带到新电脑的快照）、导出报表 HTML（本机分析报告）、迁移对比（选旧电脑的快照 → 与本机逐项核对 → 生成核对报告）。</li>
+  </ul>
+</div>
+
+<h2>B. 换机迁移核对报表（点击「迁移对比…」或 <code>MiniSys.exe compare</code> 生成）</h2>
+<p class="lead">自包含 HTML，双击即可在任意浏览器打开，无需联网。样例数据见下（嵌入的是真实模板渲染结果）。</p>
+<iframe class="rep" src="v2.29-compare-report-sample.html" title="迁移核对报表样例"></iframe>
+
+<h2>C. 迁移流程</h2>
+<div class="frame">
+  <ul class="notes" style="margin-top:0">
+    <li data-n="1"><b>旧电脑</b>：<code>MiniSys.exe inventory</code> → 桌面生成 <code>MiniSys-清单-&lt;主机名&gt;-&lt;时间&gt;.json</code>（单文件，只含名称 / 版本 / 发布者 / 安装位置，不含密钥与序列号）。</li>
+    <li data-n="2"><b>拷到新电脑</b>：复制 <code>MiniSys.exe</code> 与该 JSON（U 盘或局域网均可，无需安装）。</li>
+    <li data-n="3"><b>新电脑</b>：<code>MiniSys.exe compare 旧机清单.json</code> → 实时扫描本机并逐项核对 → 生成核对报告 HTML；退出码 2 表示仍有缺失项，可供脚本判断。</li>
+    <li data-n="4"><b>逐项处理</b>：报告里按「缺失 → 部分缺失 → 版本不同 → 新增 → 一致」排序，勾选「✓」记录已装好的项；可导出待办 CSV 跟踪。</li>
+  </ul>
+</div>
+
+<script>
+(function () {
+'use strict';
+var CATS = [
+  ['dev', '开发工具'], ['runtime', '运行库与更新'], ['driver', '驱动与外设'], ['browser', '浏览器'],
+  ['office', '办公与文档'], ['im', '通讯与协作'], ['media', '影音与创作'], ['game', '游戏与平台'],
+  ['ai', 'AI 工具'], ['net', '网络与远程'], ['cloud', '云盘与网盘'], ['sysutil', '系统工具'],
+  ['security', '安全与防护'], ['inbox', 'Windows 自带'], ['other', '未分类']
+];
+var CAT_LABEL = {};
+CATS.forEach(function (c) { CAT_LABEL[c[0]] = c[1]; });
+var MB = 1048576, GB = 1073741824;
+function E(name, ver, pub, cat, size, date, src, loc, flags) {
+  return { name: name, ver: ver || '', pub: pub || '', cat: cat, size: size || 0, est: size > 0,
+    date: date || '', src: src, loc: loc || '', flags: flags || [] };
+}
+var S64 = '系统(64位)', S32 = '系统(32位)', SU = '当前用户', SX = '商店应用';
+// 真实机器上的可见条目（已抽样、主机与路径无关信息省略）
+var DATA = [
+  E('Visual Studio Community 2026', '18.8.2', 'Microsoft Corporation', 'dev', 0, '2026-01-17', S32),
+  E('Visual Studio Community 2022', '17.14.24', 'Microsoft Corporation', 'dev', 0, '2025-09-10', S32),
+  E('Microsoft Visual Studio Code (User)', '1.151.1', 'Microsoft Corporation', 'dev', 992 * MB, '2026-12-19', SU, '', ['商店应用']),
+  E('Git', '2.52.0', 'The Git Development Community', 'dev', 354563 * 1024, '2025-12-04', S64, 'C:\\Program Files\\Git'),
+  E('Python 3.13.7 (64-bit)', '3.13.7150.0', 'Python Software Foundation', 'dev', 163782 * 1024, '', SU),
+  E('Python 3.12.10 (64-bit)', '3.12.10150.0', 'Python Software Foundation', 'dev', 157077 * 1024, '', SU),
+  E('Node.js', '26.1.0', 'Node.js Foundation', 'dev', 111789 * 1024, '2026-05-15', S64, 'C:\\Program Files\\nodejs'),
+  E('Unity 2022.3.62f3c1', '2022.3.62f3c1', 'Unity Technologies ApS', 'dev', 0, '', S64),
+  E('Windows Software Development Kit - Windows 10.0.26100.8249', '10.1.26100.8249', 'Microsoft Corporation', 'dev', 2387288 * 1024, '', S32),
+  E('CMake', '4.2.0', 'Kitware', 'dev', 149548 * 1024, '2025-12-04', S64),
+  E('Ollama version 0.40.22', '0.40.22', 'Ollama', 'ai', 3554521 * 1024, '2026-12-13', SU),
+  E('ZCode 4.2.1', '4.2.1', 'ZCode', 'ai', 926733 * 1024, '', SU),
+  E('Kimi', '3.1.5', '', 'ai', 1084235 * 1024, '', SU),
+  E('Copilot', '159.0.4402.72', 'Microsoft Corporation', 'ai', 3999594 * 1024, '2026-12-20', S32, '', ['商店应用']),
+  E('Claude', '', 'Anthropic', 'ai', 0, '', SX, 'C:\\Program Files\\WindowsApps\\Claude_…'),
+  E('Microsoft Edge', '159.0.4402.72', 'Microsoft Corporation', 'browser', 4006812 * 1024, '2026-12-20', S32),
+  E('Google Chrome', '159.0.8154.108', 'Google LLC', 'browser', 538283 * 1024, '2026-12-19', S32),
+  E('WeChat', '4.1.15.13', '腾讯科技(深圳)有限公司', 'im', 888670 * 1024, '', S32),
+  E('QQ', '9.9.36.53644', '腾讯科技(深圳)有限公司', 'im', 1202636 * 1024, '', S32),
+  E('钉钉', '8.0.0-Release.250822005', 'Alibaba (China) Network Technology Co.,Ltd', 'im', 0, '', S32),
+  E('Telegram Desktop', '7.2.8', 'Telegram FZ-LLC', 'im', 186050 * 1024, '2026-09-12', SU),
+  E('Discord', '1.0.9240', 'Discord Inc.', 'im', 117760 * 1024, '', SU),
+  E('VLC media player', '3.0.21', 'VideoLAN', 'media', 0, '', S32),
+  E('Blender', '5.3.1', 'Blender Foundation', 'media', 982986 * 1024, '2026-12-13', S64),
+  E('哔哩哔哩', '1.17.4', '哔哩哔哩', 'media', 601188 * 1024, '', S64),
+  E('Steam', '2.10.91.91', 'Valve Corporation', 'game', 0, '', S32),
+  E('WeGame', '', 'WeGame', 'game', 0, '', S32),
+  E('黑神话：悟空', '', '杭州游科互动科技有限公司', 'game', 0, '', S32),
+  E('NVIDIA 图形驱动程序 591.44', '591.44', 'NVIDIA Corporation', 'driver', 0, '2025-12-04', S64),
+  E('NVIDIA App 11.0.9.603', '11.0.9.603', 'NVIDIA Corporation', 'driver', 0, '2026-12-19', S64),
+  E('Razer Synapse', '4.0.896', 'Razer Inc.', 'driver', 0, '', S32),
+  E('Microsoft Visual C++ v14 Redistributable (x64) - 14.51.36247', '14.51.36247.0', 'Microsoft Corporation', 'runtime', 21328 * 1024, '', S32),
+  E('Microsoft Visual C++ 2013 Redistributable (x64) - 12.0.40664', '12.0.40664.0', 'Microsoft Corporation', 'runtime', 21062 * 1024, '', S32),
+  E('draw.io', '30.0.1.0', 'JGraph', 'office', 493590 * 1024, '2026-05-17', S64),
+  E('MarkdownPad 2', '2.5.0.27920', 'Apricity Software LLC', 'office', 0, '', S32),
+  E('Microsoft OneDrive', '26.218.1108.0006', 'Microsoft Corporation', 'cloud', 615633 * 1024, '', SU),
+  E('UGREEN NAS', '1.20.0', 'Ugreen Group Limited', 'cloud', 675085 * 1024, '', S64),
+  E('Clash Verge', '2.5.10', 'Clash Verge Rev', 'net', 215633 * 1024, '', S64),
+  E('无影云电脑', '', 'Alibaba Cloud Computing Ltd.', 'net', 528483 * 1024, '2026-02-27', S32),
+  E('7-Zip 26.01 (x64)', '26.01', 'Igor Pavlov', 'sysutil', 5771 * 1024, '', S64),
+  E('Everything 1.4.1.1032 (x64)', '1.4.1.1032', 'voidtools', 'sysutil', 3072 * 1024, '', S64),
+  E('System Informer', '4.0.26241.138', 'Winsider Seminars & Solutions, Inc.', 'sysutil', 0, '', S64),
+  E('计算器', '2026.1201.0.0', 'Microsoft Corporation', 'inbox', 0, '', SX, '', ['系统自带']),
+  E('照片', '26.218.1108.0006', 'Microsoft Corporation', 'inbox', 615633 * 1024, '', SU, '', ['系统自带']),
+  E('Cage', '0.1.7', 'Cage contributors', 'other', 0, '', SU),
+  E('Freefall', '0.3.0', 'Freefall', 'other', 88617 * 1024, '2026-12-19', S64),
+  E('VoxFlow version 0.4.0 (Current user)', '0.4.0', 'VoxFlow', 'other', 48577 * 1024, '2026-12-15', SU, 'D:\\MigratedApps\\VoxFlow', ['已迁移']),
+  E('CC Switch', '3.16.5', 'ccswitch', 'other', 29965 * 1024, '2026-07-04', S64),
+  E('欧亿Ai-8.0 版本 1.0.0.0', '1.0.0.0', '欧亿Ai-8.0', 'other', 293923 * 1024, '2025-12-18', S32)
+];
+// 看板用的汇总数字（真实界面按全量 130 项计算；原型只展示这 50 行）
+var TOTAL = 130, TOTAL_BYTES = 128.4 * GB, ARP = 112, APPX = 18, UNCATEGORIZED = 6;
+var COUNTS = { dev: 42, runtime: 20, driver: 9, im: 7, media: 7, ai: 6, other: 6, sysutil: 5, game: 4, office: 4, net: 3, inbox: 16 };
+
+var $ = function (id) { return document.getElementById(id); };
+var state = { cat: '', q: '', sort: null, desc: false };
+function fmt(b) {
+  if (!b) return '—';
+  if (b >= GB) return (b / GB).toFixed(2) + ' GB';
+  if (b >= MB) return (b / MB).toFixed(1) + ' MB';
+  return (b / 1024).toFixed(0) + ' KB';
+}
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = String(text);
+  return e;
+}
+
+// ---- 标签页 ----
+(function () {
+  var names = ['垃圾清理', '文件搜索', '大文件 / 去重', '应用迁移', '软件清单', '文件夹分析', '操作历史'];
+  var x = 6, strip = $('tabs');
+  names.forEach(function (n, i) {
+    var t = el('span', 'tab' + (i === 4 ? ' sel' : ''), n);
+    t.style.left = x + 'px';
+    strip.appendChild(t);
+    x += n.length * 13 + 34;
+  });
+})();
+
+// ---- 看板 ----
+function renderDash() {
+  var d = $('dash');
+  while (d.firstChild) d.removeChild(d.firstChild);
+  d.appendChild(el('div', 'cap', '看板 · 指标'));
+  var kx = 8;
+  function kpi(v, unit, label, warn) {
+    var k = el('div', 'kpi' + (warn ? ' warn' : ''));
+    k.style.left = kx + 'px';
+    kx += 112;
+    var val = el('div', 'v');
+    val.appendChild(document.createTextNode(v));
+    if (unit) val.appendChild(el('small', null, ' ' + unit));
+    k.appendChild(val);
+    k.appendChild(el('div', 'l', label));
+    d.appendChild(k);
+  }
+  kpi(TOTAL, '项', '已安装软件');
+  kpi((TOTAL_BYTES / GB).toFixed(1), 'GB', '体积合计（估算为主）');
+  kpi(ARP + ' / ' + APPX, '', '传统程序 / 商店应用');
+  kpi(UNCATEGORIZED, '项', '未分类（右键可归类）', true);
+  var bars = el('div', 'bars');
+  var ids = Object.keys(COUNTS).sort(function (a, b) { return COUNTS[b] - COUNTS[a]; });
+  var max = COUNTS[ids[0]] || 1, shown = ids.slice(0, 7), rest = ids.slice(7);
+  shown.forEach(function (id) {
+    var b = el('div', 'bar' + (state.cat === id ? ' sel' : ''));
+    b.title = '点击只看「' + CAT_LABEL[id] + '」';
+    b.appendChild(el('div', 't', CAT_LABEL[id]));
+    var track = el('div', 'track'), fill = el('div', 'fill');
+    fill.style.width = Math.round(COUNTS[id] * 100 / max) + '%';
+    track.appendChild(fill);
+    b.appendChild(track);
+    b.appendChild(el('div', 'n', COUNTS[id]));
+    b.onclick = function () { state.cat = (state.cat === id ? '' : id); render(); };
+    bars.appendChild(b);
+  });
+  if (rest.length) {
+    var more = el('div', 'bar');
+    more.appendChild(el('div', 't', '还有 ' + rest.length + ' 个分类'));
+    more.appendChild(el('div', 'track'));
+    more.appendChild(el('div', 'n', '▾'));
+    more.title = '点右上角「分类」查看全部分类';
+    bars.appendChild(more);
+  }
+  d.appendChild(bars);
+}
+
+// ---- 列表 ----
+var COLS = [
+  ['cat', '分类', 104], ['name', '名称', 318], ['ver', '版本', 112], ['pub', '发布者', 176],
+  ['size', '大小', 84], ['date', '安装日期', 88], ['src', '来源', 100]
+];
+function visible() {
+  var out = DATA.filter(function (e) {
+    if (state.cat && e.cat !== state.cat) return false;
+    if (state.q && (e.name + ' ' + e.pub + ' ' + e.loc).toLowerCase().indexOf(state.q) < 0) return false;
+    return true;
+  });
+  out.sort(function (a, b) {
+    function v(e) {
+      switch (state.sort) {
+        case 'cat': return CAT_LABEL[e.cat];
+        case 'name': return e.name.toLowerCase();
+        case 'ver': return e.ver;
+        case 'pub': return e.pub.toLowerCase();
+        case 'size': return e.size;
+        case 'date': return e.date;
+        case 'src': return e.src;
+      }
+      return 0;
+    }
+    var x = v(a), y = v(b), c = (typeof x === 'number') ? x - y : (x < y ? -1 : x > y ? 1 : 0);
+    return state.desc ? -c : c;
+  });
+  return out;
+}
+function renderList() {
+  var L = $('list');
+  while (L.firstChild) L.removeChild(L.firstChild);
+  var t = el('table'), thead = el('thead'), hr = el('tr');
+  COLS.forEach(function (c) {
+    var th = el('th', (c[0] === 'size' ? 'r ' : '') + (state.sort === c[0] ? 'on' : ''), c[1]);
+    th.style.width = c[2] + 'px';
+    th.onclick = function () { state.desc = (state.sort === c[0]) ? !state.desc : (c[0] === 'size'); state.sort = c[0]; renderList(); };
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr);
+  t.appendChild(thead);
+  var tb = el('tbody');
+  visible().forEach(function (e) {
+    var tr = el('tr');
+    tr.appendChild(el('td', null, CAT_LABEL[e.cat]));
+    var name = el('td');
+    name.appendChild(document.createTextNode(e.name));
+    e.flags.forEach(function (f) { name.appendChild(el('span', 'tag', f)); });
+    tr.appendChild(name);
+    tr.appendChild(el('td', null, e.ver || '—'));
+    tr.appendChild(el('td', null, e.pub));
+    tr.appendChild(el('td', 'r', e.size ? (e.est ? '≈ ' : '') + fmt(e.size) : '—'));
+    tr.appendChild(el('td', null, e.date || '—'));
+    var src = el('td');
+    src.appendChild(document.createTextNode(e.src));
+    if (e.flags.indexOf('已迁移') >= 0) src.appendChild(el('span', 'tag', 'Junction'));
+    tr.appendChild(src);
+    tr.oncontextmenu = function (ev) { ev.preventDefault(); openMenu(ev, e); };
+    tr.onclick = function () { var o = L.querySelector('tr.sel'); if (o) o.className = ''; tr.className = 'sel'; };
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb);
+  L.appendChild(t);
+  $('catCap').textContent = '分类: ' + (state.cat ? CAT_LABEL[state.cat] : '全部');
+  $('stCat').textContent = state.cat ? '分类: ' + CAT_LABEL[state.cat] : '';
+  var n = visible().length;
+  $('stCount').textContent = '显示 ' + n + ' / ' + DATA.length + ' 项（真实界面为 ' + TOTAL + ' 项）';
+}
+
+// ---- 右键「归类为」菜单 ----
+function openMenu(ev, e) {
+  var m = $('menu');
+  while (m.firstChild) m.removeChild(m.firstChild);
+  function item(text, cls) {
+    var d = el('div', 'mi' + (cls ? ' ' + cls : ''), text);
+    m.appendChild(d);
+    return d;
+  }
+  item('说明（这是什么？）…');
+  if (e.loc) item('打开安装位置');
+  item('复制名称');
+  m.appendChild(el('div', 'sep'));
+  var cat = item('归类为', 'arrow');
+  var sub = el('div', 'sub');
+  CATS.forEach(function (c) {
+    var mi = el('div', 'mi' + (c[0] === e.cat ? ' chk' : ''), c[1]);
+    mi.onclick = function () { e.cat = c[0]; m.className = 'menu'; renderDash(); renderList(); };
+    sub.appendChild(mi);
+  });
+  sub.appendChild(el('div', 'sep'));
+  var custom = el('div', 'mi', '自定义分类…');
+  custom.onclick = function () { var n = window.prompt('输入新的分类名', ''); if (n) { CATS.push(['u_' + n, n]); CAT_LABEL['u_' + n] = n; e.cat = 'u_' + n; m.className = 'menu'; renderDash(); renderList(); } };
+  sub.appendChild(custom);
+  cat.appendChild(sub);
+  m.appendChild(el('div', 'sep'));
+  item('显示隐藏的系统组件');
+  item('刷新列表');
+  var body = $('body').getBoundingClientRect();
+  var x = ev.clientX - body.left, y = ev.clientY - body.top;
+  m.className = 'menu show';
+  var mw = m.offsetWidth, mh = m.offsetHeight;
+  if (x + mw > body.width - 8) x = body.width - 8 - mw;
+  if (y + mh > body.height - 8) y = body.height - 8 - mh;
+  m.style.left = x + 'px';
+  m.style.top = y + 'px';
+}
+document.addEventListener('click', function () { $('menu').className = 'menu'; });
+
+// ---- 筛选框 ----
+$('filter').setAttribute('contenteditable', 'true');
+$('filter').addEventListener('input', function () {
+  var txt = this.textContent.replace('输入名称 / 发布者 / 安装位置 即时筛选', '');
+  state.q = txt.trim().toLowerCase();
+  renderList();
+});
+$('filter').addEventListener('focus', function () {
+  var cue = this.querySelector('.cue');
+  if (cue) cue.textContent = '';
+});
+$('filter').addEventListener('blur', function () {
+  if (!this.textContent.trim()) this.innerHTML = '<span class="cue">输入名称 / 发布者 / 安装位置 即时筛选</span>';
+});
+
+function render() { renderDash(); renderList(); }
+render();
+})();
+</script>
+</body>
+</html>

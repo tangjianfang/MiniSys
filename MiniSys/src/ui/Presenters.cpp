@@ -25,14 +25,21 @@
 
 namespace minisys {
 
+// v2.29: shared ListView chrome helpers (defined below) — every list page
+// (the scan tabs, History, 软件清单) switches the shared control's columns
+// when it becomes active.
+namespace listui {
+void SetListColumns(HWND list,
+                    const std::vector<std::pair<const wchar_t*, int>>& cols);
+void UpdateHeaderSortArrows(HWND list, int col, bool asc);
+}
+using listui::SetListColumns;
+using listui::UpdateHeaderSortArrows;
+
 namespace {
 // REVIEW-UI P0/P1: shared helpers defined below (after the presenter code
 // that first uses them).
-void SetListColumns(HWND list,
-                    const std::vector<std::pair<const wchar_t*, int>>& cols);
 std::wstring LocalizeCategory(const std::wstring& c);
-// REVIEW-UI P2 (L-10): header sort arrows; col < 0 clears all of them.
-void UpdateHeaderSortArrows(HWND list, int col, bool asc);
 // REVIEW-UI P2 (L-11): list cells are single-line — fold "\n" into " · ".
 std::wstring OneLine(const std::wstring& s);
 // review-07 X-9 (v2.10): "MM-dd HH:mm" for the 修改时间 column.
@@ -275,10 +282,10 @@ void ListTabPresenter::InvertChecked() {
     UpdateWindow(ui_.list);
 }
 
-namespace {
+namespace listui {
 
 // REVIEW-UI P0 (L-2): shared column header/width switcher (free function —
-// used by both the scan-tab presenters and HistoryPresenter). v2.5: widths
+// used by every list page). v2.5: widths
 // DPI-scaled (L-12); the format is reset so sort arrows from another tab's
 // header never survive the switch.
 // v2.13c visual-review fix: the 修改时间 column (v2.10) was never VISIBLE —
@@ -329,6 +336,10 @@ void UpdateHeaderSortArrows(HWND list, int col, bool asc) {
         }
     }
 }
+
+} // namespace listui
+
+namespace {
 
 // v2.24 (r7 X-7): see declaration at the top of the file.
 void SetInfoText(const UiHandles& ui, const wchar_t* text) {

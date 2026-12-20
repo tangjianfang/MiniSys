@@ -25,11 +25,17 @@ TEST(ScanItemTests, RiskLevelOrdering) {
     EXPECT_LT(RiskLevel::Advanced, RiskLevel::InfoOnly);
 }
 
-TEST(TabIdTests, FiveTabs) {
+// The values are persisted (settings' lastTab) and name the result caches:
+// append, never renumber. v2.29 added Software = 6.
+TEST(TabIdTests, ValuesAreStableAndAppendOnly) {
     EXPECT_EQ(static_cast<int>(TabId::Junk), 0);
     EXPECT_EQ(static_cast<int>(TabId::Search), 1);
+    EXPECT_EQ(static_cast<int>(TabId::LargeFiles), 2);
+    EXPECT_EQ(static_cast<int>(TabId::Apps), 3);
+    EXPECT_EQ(static_cast<int>(TabId::FolderTree), 4);
     EXPECT_EQ(static_cast<int>(TabId::History), 5);
-    EXPECT_EQ(static_cast<int>(TabId::Count), 6);
+    EXPECT_EQ(static_cast<int>(TabId::Software), 6);
+    EXPECT_EQ(static_cast<int>(TabId::Count), 7);
 }
 
 } // namespace

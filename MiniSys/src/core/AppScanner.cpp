@@ -1,4 +1,5 @@
 ﻿#include "core/AppScanner.h"
+#include "platform/Registry.h"
 #include "util/PathUtils.h"
 #include "util/StringUtils.h"
 #include "util/Logger.h"
@@ -26,27 +27,8 @@ const HiveSpec kHives[] = {
     { HKEY_CURRENT_USER,  L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",            false },
 };
 
-std::wstring RegStr(HKEY k, const wchar_t* name) {
-    DWORD type = 0, cb = 0;
-    if (RegQueryValueExW(k, name, nullptr, &type, nullptr, &cb) != ERROR_SUCCESS) return {};
-    if (type != REG_SZ && type != REG_EXPAND_SZ) return {};
-    std::wstring s(cb / sizeof(wchar_t), L'\0');
-    if (RegQueryValueExW(k, name, nullptr, &type, reinterpret_cast<LPBYTE>(s.data()), &cb) != ERROR_SUCCESS) return {};
-    while (!s.empty() && s.back() == L'\0') s.pop_back();
-    if (type == REG_EXPAND_SZ) {
-        wchar_t buf[MAX_PATH * 4];
-        DWORD n = ExpandEnvironmentStringsW(s.c_str(), buf, _countof(buf));
-        if (n > 0 && n < _countof(buf)) s.assign(buf);
-    }
-    return s;
-}
-
-DWORD RegDword(HKEY k, const wchar_t* name) {
-    DWORD type = 0, cb = sizeof(DWORD), v = 0;
-    if (RegQueryValueExW(k, name, nullptr, &type, reinterpret_cast<LPBYTE>(&v), &cb) != ERROR_SUCCESS) return 0;
-    if (type != REG_DWORD) return 0;
-    return v;
-}
+// v2.29: RegStr / RegDword moved to platform/Registry.h — SoftwareInventory
+// (软件清单) reads the same keys and must not keep a second copy.
 
 void EnumerateHive(const HiveSpec& spec, std::vector<AppInfo>& outApps) {
     HKEY h = nullptr;
@@ -62,15 +44,15 @@ void EnumerateHive(const HiveSpec& spec, std::vector<AppInfo>& outApps) {
         HKEY sub = nullptr;
         if (RegOpenKeyExW(h, name, 0, sam, &sub) != ERROR_SUCCESS) continue;
         AppInfo app;
-        app.displayName     = RegStr(sub, L"DisplayName");
-        app.publisher       = RegStr(sub, L"Publisher");
-        app.installLocation = RegStr(sub, L"InstallLocation");
-        app.uninstallString = RegStr(sub, L"UninstallString");
-        DWORD est = RegDword(sub, L"EstimatedSize");
+        app.displayName     = RegReadString(sub, L"DisplayName");
+        app.publisher       = RegReadString(sub, L"Publisher");
+        app.installLocation = RegReadString(sub, L"InstallLocation");
+        app.uninstallString = RegReadString(sub, L"UninstallString");
+        DWORD est = RegReadDword(sub, L"EstimatedSize");
         app.sizeBytesEstimated = static_cast<unsigned long long>(est) * 1024ULL;
-        DWORD systemComponent = RegDword(sub, L"SystemComponent");
-        std::wstring releaseType = RegStr(sub, L"ReleaseType");
-        std::wstring parentKey = RegStr(sub, L"ParentKeyName");
+        DWORD systemComponent = RegReadDword(sub, L"SystemComponent");
+        std::wstring releaseType = RegReadString(sub, L"ReleaseType");
+        std::wstring parentKey = RegReadString(sub, L"ParentKeyName");
         RegCloseKey(sub);
 
         if (app.displayName.empty()) continue;

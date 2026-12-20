@@ -35,6 +35,14 @@ struct UiHandles {
     HWND btnQuickFilter = nullptr; // v2.6: quick-filter preset menu button
     HWND about = nullptr;        // 关于 button (always visible, right-aligned)
     HWND settings = nullptr;     // v2.25: 设置 button (next to 关于)
+    // v2.29: 软件清单 page (read-only inventory). The filter row reuses
+    // editSearch / lblSearch; the page's filter text and the search tab's
+    // query are swapped in and out by MainWindow::OnTabChanged.
+    HWND dash = nullptr;         // owner-drawn summary strip (ui/Dashboard.h)
+    HWND swExportJson = nullptr; // "导出清单 JSON…"
+    HWND swExportHtml = nullptr; // "导出报表 HTML…"
+    HWND swCompare = nullptr;    // "迁移对比…"
+    HWND swCategory = nullptr;   // "分类 ▾" picker
 };
 
 } // namespace minisys

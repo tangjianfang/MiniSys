@@ -1,8 +1,11 @@
-# MiniSys AI 接口契约（v2.26）
+# MiniSys AI 接口契约（v2.29）
 
 > 定位：MiniSys 作为**全盘扫描中间件**——负责扫描、缓存和安全执行；
 > 「哪些路径可删、风险多大」的**评估决策交给 AI**。工具保留不可协商的
 > 安全闸（详见 §4）。
+>
+> v2.29 起多了两个**只读**命令：`inventory`（已安装软件清单）与
+> `compare`（换机迁移逐项核对），见 §2、§6。
 >
 > 面向对象：读取缓存文件并生成删除请求的外部 AI / 自动化脚本。
 
@@ -17,6 +20,7 @@
 | `results-search.jsonl` | 最近一次文件搜索的结果 |
 | `results-foldertree.jsonl` | 文件夹分析（多级目录大小） |
 | `results-apps.jsonl` | 可迁移应用清单 |
+| `results-software.jsonl` | **v2.29 已安装软件清单——只读；`delete` 不接受其中的路径** |
 | `ai-delete-report.jsonl` | 最近一次 `-ai-delete` 的逐项裁决 |
 | `README.txt` | 指向本文件 |
 
@@ -41,19 +45,29 @@
 - `groupKey`：非空表示同哈希重复文件组——**整组请求时工具会自动保留
   最新一份**（见 §4 F1）。
 - `strategy=delegate` 的行不能直接删除（走系统命令）；`info` 行不可执行。
+- v2.29 `results-software.jsonl` 每行多四列：`matchKey`（跨机器的稳定标识，
+  名称去掉版本号/范围标记/前导 Microsoft 后小写）、`version`、`publisher`、
+  `sources`（`Arp64`/`Arp32`/`ArpUser`/`Appx` 的逗号组合）。这些行
+  `risk=info`、`strategy=info`，`path` 是**安装目录**（没登记目录的行是
+  `software:<来源>/<matchKey>@<版本>` 这种伪路径）——不是可删除的东西。
 
 ### 缓存何时更新
 
 GUI 中每次扫描/搜索完成、执行删除后、失效行清理后自动重写；GUI 启动
 时会把上次会话的缓存结果原样导出（`_meta.restoredFromSessionCache=true`）。
-无头模式 `-ai-scan` 也会刷新全部四个扫描页。
+无头模式 `scan` 也会刷新全部五个扫描页（含软件清单）。
 
-## 2. 命令行（v2.27 完整 CLI）
+## 2. 命令行（v2.27 完整 CLI；v2.29 增 inventory / compare）
 
 ```
-MiniSys.exe scan   [--tab junk|largefiles|apps|foldertree|all]   # 默认 all
+MiniSys.exe scan   [--tab junk|largefiles|apps|foldertree|software|all]   # 默认 all
 MiniSys.exe search <查询词> [--path]                              # --path=匹配完整路径
 MiniSys.exe delete <request-file> [--dry-run]
+MiniSys.exe inventory [--out 清单.json] [--html 报表.html]
+                      [--all] [--no-appx] [--open]
+MiniSys.exe compare <旧机清单.json> [新机清单.json]
+                      [--html 报表.html] [--json 结果.json]
+                      [--include-inbox] [--include-updates] [--open]
 MiniSys.exe status
 MiniSys.exe help
 ```
@@ -61,10 +75,17 @@ MiniSys.exe help
 - `scan`：无 UI 顺序（或单页）扫描并刷新 AI 缓存；进度打到父终端与日志。
 - `search`：经文件索引搜索（首次自动建索引）；支持 `folder:` / `file:` /
   `ext:cpp;h` 过滤词与 `* ?` 通配符；命中写入 `results-search.jsonl`。
+- `inventory` / `compare`：只读——读注册表与包列表、写报表文件，别的不碰
+  （详见 §6）。选项支持 `--opt value` 和 `--opt=value`；这两个命令里的
+  未知 `--选项` 一律按用法错误处理（打印 help，退出码 1），不静默忽略。
+- 用法错误（`--tab` 写错、`compare` 没给清单……）一律打印 help 并以
+  **退出码 1** 结束；只有明确请求的 `help` / `--help` 才返回 0（v2.29 起
+  —之前用法错误也返回 0，脚本会把「打错了」当成「扫描成功」）。
 - `status`：打印范围、各页缓存行数/时间、磁盘剩余。
 - `help`：完整用法。
 - 兼容别名：`-ai-scan` = `scan`；`-ai-delete <file>` = `delete <file>`。
-- GUI 打开时 scan/search 拒绝执行——加 `-takeover` 先自动关闭旧实例。
+- GUI 打开时 scan/search/delete 拒绝执行——加 `-takeover` 先自动关闭旧实例。
+  `inventory` / `compare` 不写共享缓存，不受此限。
 
 ## 3. 清理请求（delete）
 
@@ -117,6 +138,9 @@ AI 的评估结论**不会**绕过以下任何一条；每条都是工具内置�
 6. **执行与审计**：实际删除走 GUI 同款 `PermanentDeleteOp`（`\\?\` 枚举
    删除、只读属性清除、毒文件名免疫、不跟随 junction），每条写入操作
    历史（HMAC 签名）。
+7. **只读清单不是删除候选**（v2.29）：`results-software.jsonl` 根本不进入
+   缓存成员范围；任何 `risk=info` / `strategy=info` 的行即使被写进请求，
+   也按 `SKIPPED_PROTECTED` 拒绝（reason：`只读条目（清单 / 分析行），不可删除`）。
 
 ## 5. 建议工作流（AI 侧）
 
@@ -136,3 +160,71 @@ AI 的评估结论**不会**绕过以下任何一条；每条都是工具内置�
 
 约束：GUI 打开时 scan/search/delete 都会拒绝（退出码 3）——缓存与
 history.jsonl 不并发写；scan/search 可加 `-takeover` 自动接管。
+
+## 6. 软件清单与迁移核对（v2.29，只读）
+
+设计文档：`docs/DESIGN-v2.29-software-inventory.md`。
+
+### `inventory` —— 本机已安装软件
+
+数据来源都是系统现成的登记信息：三个注册表 Uninstall 根（HKLM 64 位视图、
+WOW6432Node、HKCU）+ `PackageManager.FindPackagesForUser("")`（当前用户的
+MSIX 包）。默认只列「设置 → 已安装的应用」会显示的东西；`--all` 才含
+`SystemComponent=1` 的隐藏组件，`--no-appx` 跳过商店应用。
+
+| 输出 | 默认位置 | 内容 |
+|---|---|---|
+| 清单 JSON | 桌面 `MiniSys-清单-<主机名>-<时间>.json` | `schema: minisys-software-inventory/1`；`machine`（主机/系统/CPU/内存/各盘容量）、`summary`、`entries[]`（`matchKey`/`name`/`version`/`publisher`/`category`/`sources`/`installLocation`/`installDate`/`sizeBytes`/`sizeSource`/`isInbox`/`isUpdate`…） |
+| 分析报表 HTML | 桌面 `MiniSys-分析报表-<主机名>-<时间>.html` | 自包含单文件（数据内嵌、无外链），新电脑上直接双击可看 |
+
+- `sizeSource`：`Estimated`（注册表 `EstimatedSize`）/ `Measured`（实测安装
+  目录）/ `Unknown`。体积合计里 ≈ 为估算。
+- 清单 JSON 就是带到新电脑做对比的文件。用户在「软件清单」页右键
+  「归类为」写入的 `%LOCALAPPDATA%\MiniSys\software-categories.json`
+  会随每次扫描生效。
+- 退出码：`0` 成功；`1` 一条软件都没读到，或文件写不出去。
+
+### `compare` —— 新旧电脑逐项核对
+
+```
+# 在新电脑上（把旧机的清单 JSON 拷过来）
+MiniSys.exe compare MiniSys-清单-OLD-PC-20261218-090000.json
+MiniSys.exe compare old.json new.json --json 结果.json     # 两边都用文件也行
+```
+
+省略新机清单 = 当场扫描本机。报表默认写到桌面
+`MiniSys-迁移核对-<旧主机名>-to-<新主机名>-<时间>.html`。`--json` 另存
+机器可读结果（`schema: minisys-software-compare/1`：`old`/`new` 头信息、
+`summary`、`rows[]`）。
+
+> **新电脑上的前提**：`MiniSys.exe` 免安装、可直接拷贝，但它动态链接
+> Visual C++ 运行库（`VCRUNTIME140.dll` / `MSVCP140.dll`）。全新系统若
+> 报「找不到 VCRUNTIME140.dll」，先装微软 VC++ v14 运行库（x64）——
+> 官方永久链接 <https://aka.ms/vc14/vc_redist.x64.exe>（说明页：
+> <https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist>；
+> winget 里对应 Microsoft 发布的 `Microsoft.VCRedist.2015+.x64`）。
+> 微软文档原话：「a Microsoft Visual C++ Redistributable package at least
+> as recent as the build tools used to build your app must be installed on
+> the target system along with the app」。
+
+每一行一个产品，`status` 六选一：
+
+| status | 含义 | 要不要动手 |
+|---|---|---|
+| `MISSING` | 旧机有、新机没有 | **要装** |
+| `PARTIAL` | 新机少了其中某个版本 | **按 note 补装** |
+| `VERSION` | 版本不同；`note` 写明「更新 / 更旧 / 写法不同 / 没登记版本号」 | `noteWarn=true` 的看一眼 |
+| `EXTRA` | 新机多出来的 | 一般是新机预装，无需处理 |
+| `MATCHED` | 一致 | — |
+| `SKIPPED` | 系统自带应用 / 更新补丁，不是用户的活 | — |
+
+- 身份按 `matchKey` 归并：同一产品的多个版本是一行（「Python 3.12.10、
+  3.13.7」），「Java 8 Update 391」与「…411」是一个产品。
+- 旧机上被 MiniSys「应用迁移」搬过的（安装目录是 Junction），`MISSING`
+  行的 note 会写明实际位置，提醒数据要单独迁。
+- 退出码：`0` 没有缺失；`1` 用法/文件错误；**`2` 有 `MISSING` 或
+  `PARTIAL`——脚本可以据此判断还有待办**。
+
+AI 侧的典型用法：读 `--json` 结果，把 `MISSING` / `PARTIAL` 行整理成安装
+清单（可配合 `winget export` / `winget import` 做批量安装，两者互补：
+winget 认的是它自己的包源，MiniSys 核对的是注册表里实际登记了什么）。

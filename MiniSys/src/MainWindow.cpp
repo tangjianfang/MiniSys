@@ -7,20 +7,28 @@
 #include "core/JunkRules.h"
 #include "core/OperationLog.h"
 #include "core/PlanBuilder.h"
+#include "core/ReportHtml.h"
 #include "core/Scope.h"
 #include "core/SessionService.h"
+#include "core/SoftwareCompare.h"
+#include "core/SoftwareInventory.h"
+#include "core/SoftwareScanner.h"
 #include "core/VolumeIndex.h"
 #include "ui/CommandPalette.h"
 #include "ui/Controls.h"
+#include "ui/Dashboard.h"
 #include "ui/Dialogs.h"
 #include "ui/Icons.h"
 #include "ui/Layout.h"
+#include "ui/PromptDialog.h"
 #include "ui/SettingsDialog.h"
+#include "ui/SoftwarePresenter.h"
 #include "ui/UiAudit.h"
 
 #include "platform/Privilege.h"
 #include "util/PathUtils.h"
 #include "util/StringUtils.h"
+#include "util/Json.h"
 #include "util/Logger.h"
 
 #include <windows.h>
@@ -29,6 +37,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <commdlg.h>
+#include <atomic>
 #include <set>
 #include <vector>
 #include <algorithm>
@@ -57,8 +66,16 @@ const wchar_t* TabName(TabId t) {
         case TabId::Apps:       return L"应用迁移";
         case TabId::FolderTree: return L"文件夹分析";
         case TabId::History:    return L"操作历史";
+        case TabId::Software:   return L"软件清单";   // v2.29
         default:                return L"";
     }
+}
+
+std::wstring EditText(HWND edit) {
+    wchar_t buf[512] = {};
+    if (!edit) return {};
+    GetWindowTextW(edit, buf, 512);
+    return buf;
 }
 
 // v2.3: thousands-separator count formatting ("1,234,567").
@@ -407,6 +424,13 @@ int MainWindow::RunMessageLoop() {
         // explicit "refresh"). review-07 X-19 (v2.10): Esc clears it.
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
             GetFocus() == h_.editSearch && taskMode_ == TaskMode::None) {
+            // v2.29: on 软件清单 the box is the page filter — Enter applies
+            // it now instead of waiting out the debounce.
+            if (CurrentTab() == TabId::Software) {
+                KillTimer(hwnd_, TIMER_SEARCH_DEBOUNCE);
+                if (auto* spf = Software()) spf->SetTextFilter(EditText(h_.editSearch));
+                continue;
+            }
             RunSearch();
             continue;
         }
@@ -523,6 +547,11 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             // DrawInfoText provides the typography (see above).
             if (dis->CtlType == ODT_STATIC && dis->CtlID == IDC_LABEL_INFO) {
                 DrawInfoText(*dis);
+                return TRUE;
+            }
+            // v2.29: the 软件清单 summary strip (KPI tiles + category bars).
+            if (dis->CtlType == ODT_STATIC && dis->CtlID == IDC_LABEL_DASH) {
+                if (auto* sp = Software()) dashboard::Draw(*dis, sp->Dashboard());
                 return TRUE;
             }
             break;
@@ -673,6 +702,10 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                         wcscpy_s(em->szMarkup,
                                  L"暂无操作记录——清理或迁移后会显示在这里");
                         break;
+                    case TabId::Software:
+                        wcscpy_s(em->szMarkup,
+                                 L"列表为空——点「扫描」读取本机已安装软件（只读清单，不会删除任何东西）");
+                        break;
                     default:
                         wcscpy_s(em->szMarkup, L"列表为空——点「扫描」查看可清理项");
                         break;
@@ -754,6 +787,11 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 // REVIEW-UI P1 (04-2): gated like the debounce timer.
                 if (taskMode_ == TaskMode::None) RunSearch();
                 SaveSettings();   // v2.9: persist the toggle
+                return 0;
+            }
+            // v2.29: a KPI tile / category bar of the 软件清单 strip.
+            if (HIWORD(wp) == STN_CLICKED && LOWORD(wp) == IDC_LABEL_DASH) {
+                OnSoftwareDashboardClick();
                 return 0;
             }
             switch (LOWORD(wp)) {
@@ -842,6 +880,22 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 case IDM_LIST_PREVIEW:   OnPreviewExecution(); break;
                 case IDM_LIST_EXCLUDE:   OnExcludeSelected(); break;
                 case IDM_LIST_VERIFY:    OnVerifyList(/*manual=*/true); break;
+                // v2.29: 软件清单 commands
+                case IDC_BTN_SW_EXPORT_JSON: OnSoftwareExportJson(); break;
+                case IDC_BTN_SW_EXPORT_HTML: OnSoftwareExportHtml(); break;
+                case IDC_BTN_SW_COMPARE:     OnSoftwareCompare(); break;
+                case IDC_BTN_SW_CATEGORY:    OnSoftwareCategoryMenu(); break;
+                case IDM_SW_OPEN_DIR:        OnSoftwareOpenDir(); break;
+                case IDM_SW_CAT_CUSTOM:      OnSoftwareCustomCategory(); break;
+                case IDM_SW_CAT_CLEAR:       OnSoftwarePickCategory(-1, false); break;
+                default:
+                    // IDM_SW_CAT_FIRST + i: a category from the picker or the
+                    // 归类为 submenu. Which menu it was is remembered.
+                    if (LOWORD(wp) >= IDM_SW_CAT_FIRST && LOWORD(wp) < IDM_SW_CAT_FIRST + 100) {
+                        OnSoftwarePickCategory(static_cast<int>(LOWORD(wp)) - IDM_SW_CAT_FIRST,
+                                               swMenuAssigns_);
+                    }
+                    break;
             }
             return 0;
         }
@@ -971,13 +1025,26 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             OnPreviewDone();
             UpdateStatusBar();
             return 0;
+        case WM_APP_EXPORT_DONE:
+            // v2.29: the 软件清单 export / migration compare job finished.
+            if (wp != SessionService::Instance().CurrentTaskGen()) return 0;
+            OnExportDone();
+            UpdateStatusBar();
+            return 0;
         case WM_TIMER:
             // v2.3: search debounce elapsed — apply the query.
             if (wp == TIMER_SEARCH_DEBOUNCE) {
                 KillTimer(hwnd_, TIMER_SEARCH_DEBOUNCE);
                 // REVIEW-UI P1 (04-2): never touch the snapshot/results from
                 // a timer while any task is live.
-                if (taskMode_ == TaskMode::None) RunSearch();
+                if (taskMode_ == TaskMode::None) {
+                    // v2.29: on 软件清单 the same box filters the page's rows.
+                    if (CurrentTab() == TabId::Software) {
+                        if (auto* sp = Software()) sp->SetTextFilter(EditText(h_.editSearch));
+                    } else {
+                        RunSearch();
+                    }
+                }
             } else if (wp == TIMER_SEARCH_RETRY) {
                 // A previous search was still draining — try again.
                 KillTimer(hwnd_, TIMER_SEARCH_RETRY);
@@ -1056,9 +1123,11 @@ void MainWindow::OnCreate() {
     selfTest_ = wcsstr(GetCommandLineW(), L"-selftest") != nullptr;
     h_ = CreateControls(hwnd_, hInst_);
 
+    // v2.29: the strip shows the tabs in DISPLAY order, which is no longer
+    // the enum order (TabId.h) — 软件清单 sits after 应用迁移.
     for (int i = 0; i < static_cast<int>(TabId::Count); ++i) {
         TCITEMW ti{}; ti.mask = TCIF_TEXT;
-        ti.pszText = const_cast<LPWSTR>(TabName(static_cast<TabId>(i)));
+        ti.pszText = const_cast<LPWSTR>(TabName(TabFromDisplayIndex(i)));
         TabCtrl_InsertItem(h_.tab, i, &ti);
     }
 
@@ -1071,6 +1140,7 @@ void MainWindow::OnCreate() {
     presenters_[static_cast<size_t>(TabId::Apps)]        = std::make_unique<AppsPresenter>(TabId::Apps, h_);
     presenters_[static_cast<size_t>(TabId::FolderTree)]  = std::make_unique<FolderTreePresenter>(h_, svc);
     presenters_[static_cast<size_t>(TabId::History)]     = std::make_unique<HistoryPresenter>(h_, svc);
+    presenters_[static_cast<size_t>(TabId::Software)]    = std::make_unique<SoftwarePresenter>(h_);
 
     // ---- classic stock icons on the action buttons ----
     // REVIEW P2 (07-X13): the exec button deliberately has NO icon — it is
@@ -1125,8 +1195,7 @@ void MainWindow::OnCreate() {
                     ++i;
                     // The probe waits for an index build; make sure one
                     // actually starts regardless of the restored tab.
-                    TabCtrl_SetCurSel(h_.tab,
-                                      static_cast<int>(TabId::Search));
+                    TabCtrl_SetCurSel(h_.tab, DisplayIndexOf(TabId::Search));
                     OnTabChanged();
                 }
             }
@@ -1142,14 +1211,16 @@ void MainWindow::OnSize() {
     LayoutWindow(h_, rc.right, rc.bottom,
                  CurrentTab() == TabId::LargeFiles,
                  CurrentTab() == TabId::Search,
-                 DrivePickerVisible());
+                 DrivePickerVisible(),
+                 CurrentTab() == TabId::Software);
     // v2.5: the progress bar overlays the 4th status pane — reposition it
     // whenever the parts move.
     UpdateStatusBar();
 }
 
 TabId MainWindow::CurrentTab() const {
-    return static_cast<TabId>(TabCtrl_GetCurSel(h_.tab));
+    // v2.29: the tab control's index is a DISPLAY slot, not the TabId value.
+    return TabFromDisplayIndex(TabCtrl_GetCurSel(h_.tab));
 }
 
 TabPresenter* MainWindow::ActivePresenter() const {
@@ -1158,6 +1229,11 @@ TabPresenter* MainWindow::ActivePresenter() const {
     // control; cast-to-size_t of -1 indexed past the array.
     if (t < TabId::Junk || t >= TabId::Count) return nullptr;
     return presenters_[static_cast<size_t>(t)].get();
+}
+
+SoftwarePresenter* MainWindow::Software() const {
+    return dynamic_cast<SoftwarePresenter*>(
+        presenters_[static_cast<size_t>(TabId::Software)].get());
 }
 
 // v2.6: one-click search filter presets (.pdb / .obj / Debug 文件夹 …).
@@ -1246,7 +1322,8 @@ void MainWindow::OnQuickFilterMenu() {
 void MainWindow::OnVerifyList(bool manual) {
     if (taskMode_ != TaskMode::None) return;
     auto t = CurrentTab();
-    if (t == TabId::History || t == TabId::FolderTree) {
+    // v2.29: 软件清单 rows are registry entries, not files — nothing to verify.
+    if (t == TabId::History || t == TabId::FolderTree || t == TabId::Software) {
         if (manual) ShowHint(L"ℹ 本页无需校验。");
         return;
     }
@@ -1336,19 +1413,36 @@ void MainWindow::OnCommandPalette() {
         { L"切换到 文件搜索",   TabId::Search },
         { L"切换到 大文件/去重", TabId::LargeFiles },
         { L"切换到 应用迁移",   TabId::Apps },
+        { L"切换到 软件清单",   TabId::Software },
         { L"切换到 文件夹分析", TabId::FolderTree },
         { L"切换到 操作历史",   TabId::History },
     };
     for (const auto& t : kTabs) {
         add(t.name, [this, tab = t.tab] {
-            TabCtrl_SetCurSel(h_.tab, static_cast<int>(tab));
+            TabCtrl_SetCurSel(h_.tab, DisplayIndexOf(tab));   // v2.29: display slot
             OnTabChanged();
         });
     }
+    // v2.29: the 软件清单 page's exports, reachable from anywhere.
+    add(L"软件清单 — 导出清单 JSON（换机时带走）", [this] {
+        TabCtrl_SetCurSel(h_.tab, DisplayIndexOf(TabId::Software));
+        OnTabChanged();
+        OnSoftwareExportJson();
+    });
+    add(L"软件清单 — 导出分析报表 HTML", [this] {
+        TabCtrl_SetCurSel(h_.tab, DisplayIndexOf(TabId::Software));
+        OnTabChanged();
+        OnSoftwareExportHtml();
+    });
+    add(L"软件清单 — 迁移对比（新旧电脑逐项核对）", [this] {
+        TabCtrl_SetCurSel(h_.tab, DisplayIndexOf(TabId::Software));
+        OnTabChanged();
+        OnSoftwareCompare();
+    });
 
     // Quick filters jump to the search tab and apply the token.
     auto quickFilter = [this](const wchar_t* token) {
-        TabCtrl_SetCurSel(h_.tab, static_cast<int>(TabId::Search));
+        TabCtrl_SetCurSel(h_.tab, DisplayIndexOf(TabId::Search));
         OnTabChanged();
         wchar_t buf[512] = {};
         GetWindowTextW(h_.editSearch, buf, 512);
@@ -1423,7 +1517,7 @@ void MainWindow::OnSettings() {
     ShowHint(note);
 
     if (res.switchTab >= 0 && res.switchTab < static_cast<int>(TabId::Count)) {
-        TabCtrl_SetCurSel(h_.tab, res.switchTab);
+        TabCtrl_SetCurSel(h_.tab, DisplayIndexOf(static_cast<TabId>(res.switchTab)));
         OnTabChanged();
     } else {
         OnTabChanged();   // refresh the scope-aware tab descriptions
@@ -1446,7 +1540,10 @@ std::wstring MainWindow::ComposeScanTimeLine() const {
             line += L"（⚠ 扫描盘已更改，点“扫描”刷新）";
         }
     }
-    line += L" — 执行前会逐项复验文件是否已变化。\n";
+    // v2.29: the read-only page re-verifies nothing — say so instead of the
+    // execute-time promise.
+    line += (CurrentTab() == TabId::Software) ? L" — 只读清单，点“扫描”刷新。\n"
+                                              : L" — 执行前会逐项复验文件是否已变化。\n";
     return line;
 }
 
@@ -1515,10 +1612,33 @@ void MainWindow::OnTabChanged() {
     bool isApps       = (t == TabId::Apps);
     bool isLargeFiles = (t == TabId::LargeFiles);
     bool isSearch     = (t == TabId::Search);
-    bool isScanTab    = !isHistory && !isFolderTree;
+    bool isSoftware   = (t == TabId::Software);
+    bool isScanTab    = !isHistory && !isFolderTree && !isSoftware;
 
-    // Main action buttons
-    ShowWindow(h_.scan,   (isScanTab || isFolderTree) ? SW_SHOW : SW_HIDE);
+    // v2.29: the 软件清单 filter shares the search box with the search tab.
+    // Swap the two texts so neither page sees — or persists — the other's.
+    // (EN_CHANGE arms the search debounce; it is disarmed right after.)
+    if (auto* sp = Software()) {
+        if (isSoftware && prevTab_ != TabId::Software) {
+            searchBoxText_ = EditText(h_.editSearch);
+            SetWindowTextW(h_.editSearch, sp->TextFilter().c_str());
+            SetWindowTextW(h_.lblSearch, L"筛选:");
+            SendMessageW(h_.editSearch, EM_SETCUEBANNER, TRUE,
+                         reinterpret_cast<LPARAM>(L"筛选名称 / 发布者 / 版本 / 安装位置"));
+            KillTimer(hwnd_, TIMER_SEARCH_DEBOUNCE);
+        } else if (!isSoftware && prevTab_ == TabId::Software) {
+            sp->SetTextFilter(EditText(h_.editSearch));
+            SetWindowTextW(h_.editSearch, searchBoxText_.c_str());
+            SetWindowTextW(h_.lblSearch, L"搜索:");
+            SendMessageW(h_.editSearch, EM_SETCUEBANNER, TRUE,
+                         reinterpret_cast<LPARAM>(
+                             L"输入关键词，或点右侧“快速筛选”一键过滤"));
+            KillTimer(hwnd_, TIMER_SEARCH_DEBOUNCE);
+        }
+    }
+
+    // Main action buttons. 软件清单 is read-only: no 执行, no 打开所在位置.
+    ShowWindow(h_.scan,   (isScanTab || isFolderTree || isSoftware) ? SW_SHOW : SW_HIDE);
     ShowWindow(h_.exec,   isScanTab ? SW_SHOW : SW_HIDE);
     ShowWindow(h_.undo,   isHistory ? SW_SHOW : SW_HIDE);
     ShowWindow(h_.emptyQ, isHistory ? SW_SHOW : SW_HIDE);
@@ -1528,14 +1648,22 @@ void MainWindow::OnTabChanged() {
     ShowWindow(h_.targetBtn,   isApps ? SW_SHOW : SW_HIDE);
     ShowWindow(h_.advancedChk, isApps ? SW_SHOW : SW_HIDE);
 
+    // v2.29: 软件清单 controls
+    for (HWND h : { h_.swExportJson, h_.swExportHtml, h_.swCompare, h_.swCategory,
+                    h_.dash }) {
+        ShowWindow(h, isSoftware ? SW_SHOW : SW_HIDE);
+    }
+
     // Search row (v2.3) / LargeFiles settings panel
     // v2.25: btnQuickFilter was missing here since v2.6 — it stayed visible
     // on every other tab once the search row had positioned it (found by
     // -selftest: it floated beside the drive picker and over the History
     // info card).
-    for (HWND h : { h_.lblSearch, h_.editSearch, h_.chkMatchPath,
-                    h_.btnQuickFilter }) {
+    for (HWND h : { h_.chkMatchPath, h_.btnQuickFilter }) {
         ShowWindow(h, isSearch ? SW_SHOW : SW_HIDE);
+    }
+    for (HWND h : { h_.lblSearch, h_.editSearch }) {
+        ShowWindow(h, (isSearch || isSoftware) ? SW_SHOW : SW_HIDE);
     }
     for (HWND h : { h_.lblMinSize, h_.editMinSize, h_.lblMinSizeUnit,
                     h_.lblFileType, h_.editFileType }) {
@@ -1558,7 +1686,6 @@ void MainWindow::OnTabChanged() {
     // REVIEW-UI P1 (L-25): the scan button on the search tab rebuilds the
     // index — relabel it.
     SetWindowTextW(h_.scan, t == TabId::Search ? L"重建索引" : L"扫描");
-
     // REVIEW-UI P1 (L-3): remember the static per-tab description so
     // OnScanDone can compose dashboard + notices + description in order.
     // v2.25: permanent-delete wording everywhere + scope-aware lines
@@ -1605,6 +1732,14 @@ void MainWindow::OnTabChanged() {
                 L"操作历史：应用迁移与旧版隔离记录可一键撤销；v2.25 起的清理为永久删除，不可撤销。\n"
                 L"⚠ 旧“隔离区”（各盘 MiniSys.Quarantine）可在本页清空以释放空间；撤销时若原路径已被占用，文件将还原为 *.restored。";
             break;
+        case TabId::Software:
+            // v2.29. Three lines: with the summary and the 上次扫描 line the
+            // info card stays under its 6-line cap.
+            tabInfoText_ =
+                L"读取本机已安装软件（注册表卸载项 + 商店应用），按分类展示并可导出报表。本页只读——不能卸载，也不会删除任何东西。\n"
+                L"· 上方看板：点分类条或「未分类」只看该类；筛选框按名称 / 发布者 / 版本即时过滤；右键某一行可「归类为」。\n"
+                L"· 换新电脑：先「导出清单 JSON」带走；在新机上点「迁移对比…」选中它，逐项核对缺失与版本差异。";
+            break;
         default: tabInfoText_.clear(); break;
     }
     // v2.5: provenance line for tabs with cached/persisted results.
@@ -1633,6 +1768,7 @@ void MainWindow::OnTabChanged() {
     SaveSettings();   // v2.9: remember the active tab
     // Re-layout for the new tab (settings row shown/hidden dynamically).
     OnSize();
+    prevTab_ = t;     // v2.29: the search-box swap needs to know where we came from
 }
 
 void MainWindow::UpdateStatusBar() {
@@ -1844,8 +1980,26 @@ void MainWindow::OnScanDone() {
     if (svc.LastScanIncomplete()) {
         // r7-08 T3: cancelled / interrupted scans are never "状况良好".
         composed += L"ℹ 扫描已取消或中断（结果不完整）——点「扫描」重新开始。\n";
-    } else if (t != TabId::History && svc.Results(t).empty()) {
+    } else if (t != TabId::History && t != TabId::Software && svc.Results(t).empty()) {
         composed += L"✓ 未发现可处理项，系统状况良好。\n";
+    }
+
+    // v2.29: one-line summary after a 软件清单 scan (the strip below has the
+    // breakdown).
+    if (t == TabId::Software) {
+        const auto& items = svc.Results(t);
+        unsigned long long bytes = 0;
+        size_t other = 0;
+        for (const auto& it : items) {
+            bytes += it.sizeBytes;
+            if (it.category == L"other") ++other;
+        }
+        if (!items.empty()) {
+            composed += FormatW(L"已安装软件 %zu 项 / %s", items.size(),
+                                FormatSize(bytes).c_str());
+            if (other) composed += FormatW(L"，其中未分类 %zu 项（右键可归类）", other);
+            composed += L"。本页只读，可导出报表或做迁移对比。\n";
+        }
     }
 
     // REVIEW P2 (08-F6): one-line dashboard after a junk scan.
@@ -1927,7 +2081,8 @@ void MainWindow::SetTaskBusy(TaskMode mode) {
     }
     for (HWND h : { h_.exec, h_.undo, h_.emptyQ, h_.open,
                     h_.targetBtn, h_.advancedChk, h_.btnDrives,
-                    h_.editSearch, h_.chkMatchPath, h_.btnQuickFilter }) {
+                    h_.editSearch, h_.chkMatchPath, h_.btnQuickFilter,
+                    h_.swExportJson, h_.swExportHtml, h_.swCompare, h_.swCategory }) {
         if (h) EnableWindow(h, scanning ? FALSE : (busy ? FALSE : TRUE));
     }
     EnableWindow(h_.tab, busy && !scanning ? FALSE : TRUE);
@@ -1946,6 +2101,8 @@ void MainWindow::SetTaskBusy(TaskMode mode) {
             title = L"⟳ 扫描中 — " + title;
         } else if (mode == TaskMode::Executing) {
             title = L"⚙ 执行中 — " + title;
+        } else if (mode == TaskMode::Exporting) {
+            title = L"⟳ 生成报表中 — " + title;
         }
         SetWindowTextW(hwnd_, title.c_str());
     }
@@ -2046,6 +2203,9 @@ void MainWindow::ShowHint(const std::wstring& text) {
 void MainWindow::OnExecute() {
     auto t = CurrentTab();
     if (t == TabId::History) return;
+    // v2.29: 软件清单 is a read-only inventory — there is nothing to execute.
+    // (Its presenter is no ListTabPresenter either, so the cast below fails.)
+    if (t == TabId::Software) return;
     auto* lp = dynamic_cast<ListTabPresenter*>(ActivePresenter());
     if (!lp) return;
 
@@ -2389,6 +2549,8 @@ void MainWindow::OnAbout() {
         L"（整组全选时自动保留最新一份）。\n"
         L"· 应用迁移：先选目标盘再执行；原位置以 Junction 保持路径可用，历史页可撤销。\n"
         L"· 文件夹分析：右键顶层文件夹可永久删除。\n"
+        L"· 软件清单（只读）：本机装了什么、各占多少空间，按分类看板展示；右键可归类，"
+        L"可导出分析报表。换电脑时先「导出清单 JSON」带走，在新机上「迁移对比」逐项核对。\n"
         L"· 扫描结果会跨会话缓存并显示“上次扫描”时间；系统空闲时自动刷新过期结果"
         L"（执行前仍会逐项复验，已变化的项自动跳过）。\n"
         L"· AI/命令行接口：所有结果同步为文本缓存（%LOCALAPPDATA%\\MiniSys\\ai，JSONL），"
@@ -2468,11 +2630,12 @@ void MainWindow::LoadSettings() {
     // The cached result list (incl. the last search) is loaded separately
     // in OnCreate; together the app reopens exactly where it was left.
     SetWindowTextW(h_.editSearch, settings_.lastSearchQuery.c_str());
+    searchBoxText_ = settings_.lastSearchQuery;   // v2.29
     Button_SetCheck(h_.chkMatchPath,
                     settings_.searchMatchPath ? BST_CHECKED : BST_UNCHECKED);
     int tab = settings_.lastTab;
     if (tab < 0 || tab >= static_cast<int>(TabId::Count)) tab = 0;
-    TabCtrl_SetCurSel(h_.tab, tab);
+    TabCtrl_SetCurSel(h_.tab, DisplayIndexOf(static_cast<TabId>(tab)));   // v2.29: display slot
 }
 
 void MainWindow::SaveSettings() {
@@ -2492,8 +2655,10 @@ void MainWindow::SaveSettings() {
         settings_.scopeDrives = unifiedDrives;
     }
     // v2.9: session-restore fields.
-    GetWindowTextW(h_.editSearch, buf, 512);
-    settings_.lastSearchQuery = buf;
+    // v2.29: on 软件清单 the edit box holds that page's filter — save the
+    // search tab's query instead.
+    settings_.lastSearchQuery =
+        (CurrentTab() == TabId::Software) ? searchBoxText_ : EditText(h_.editSearch);
     settings_.searchMatchPath = (Button_GetCheck(h_.chkMatchPath) == BST_CHECKED);
     settings_.lastTab = static_cast<int>(CurrentTab());
     settings_.Save();
@@ -2571,6 +2736,10 @@ void MainWindow::OnExcludeSelected() {
 void MainWindow::OnListContextMenu() {
     auto t = CurrentTab();
     if (t == TabId::History || t == TabId::FolderTree) return;
+    if (t == TabId::Software) {   // v2.29: its own menu — 归类为, no delete verbs
+        OnSoftwareContextMenu();
+        return;
+    }
     DWORD pos = GetMessagePos();
     POINT pt{ GET_X_LPARAM(pos), GET_Y_LPARAM(pos) };
 
@@ -2620,6 +2789,342 @@ void MainWindow::OnListContextMenu() {
     if (cmd == 0) return;
     // Re-dispatch through the command path so all handlers stay in one place.
     SendMessageW(hwnd_, WM_COMMAND, MAKEWPARAM(cmd, 0), 0);
+}
+
+// =====================================================================
+// v2.29: the 软件清单 page (read-only inventory). Nothing here deletes:
+// exports write files, 归类 writes software-categories.json.
+// =====================================================================
+
+namespace {
+
+// "MiniSys-清单-<host>.json" — what a save dialog starts with.
+std::wstring SuggestedName(const wchar_t* kind, const std::wstring& host,
+                           const wchar_t* ext) {
+    return FormatW(L"MiniSys-%s-%s%s", kind,
+                   SoftwareInventory::FileSafeName(host).c_str(), ext);
+}
+
+bool PickSaveFile(HWND owner, const wchar_t* title, const wchar_t* filter,
+                  const wchar_t* defExt, const std::wstring& suggested,
+                  std::wstring& pathOut) {
+    wchar_t file[MAX_PATH] = {};
+    wcsncpy_s(file, suggested.c_str(), _TRUNCATE);
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = filter;
+    ofn.lpstrDefExt = defExt;
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrTitle = title;
+    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR |
+                OFN_HIDEREADONLY;
+    if (!GetSaveFileNameW(&ofn) || !file[0]) return false;
+    pathOut = file;
+    return true;
+}
+
+constexpr const wchar_t* kJsonFilter = L"MiniSys 清单 (JSON)\0*.json\0所有文件\0*.*\0";
+
+// After a report was written: offer to open it.
+void OfferToOpen(HWND owner, const std::wstring& path, const wchar_t* title) {
+    if (MessageBoxW(owner, (L"已生成：\n" + path + L"\n\n现在用浏览器打开吗？").c_str(),
+                    title, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+        ShellExecuteW(owner, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
+}
+
+// The exports write the scanner's own snapshot, which carries what a row of
+// the list does not (machine, generation time, per-entry flags). Rows restored
+// from the last session's cache are therefore not exportable yet.
+bool SoftwareExportReady(HWND owner) {
+    if (!SoftwareScanner::LastSnapshot().entries.empty()) return true;
+    MessageBoxW(owner,
+                L"这份清单是上次会话留下的缓存，缺少导出需要的完整信息。\n"
+                L"请先在本页点「扫描」读取一次（几秒钟），再导出或做迁移对比。",
+                L"软件清单", MB_OK | MB_ICONINFORMATION);
+    return false;
+}
+
+} // namespace
+
+void MainWindow::OnSoftwareExportJson() {
+    if (!SoftwareExportReady(hwnd_)) return;
+    const auto snap = SoftwareScanner::LastSnapshot();
+    std::wstring path;
+    if (!PickSaveFile(hwnd_, L"导出软件清单（带到新电脑做迁移对比）", kJsonFilter,
+                      L"json", SuggestedName(L"清单-", snap.machine.host, L".json"),
+                      path)) {
+        return;
+    }
+    std::wstring err;
+    if (!SoftwareInventory::SaveSnapshot(snap, path, err)) {
+        MessageBoxW(hwnd_, err.c_str(), L"导出清单", MB_OK | MB_ICONERROR);
+        return;
+    }
+    ShowHint(L"✓ 清单已导出：" + path +
+             L"\n把它拷到新电脑，在新机的「软件清单」页点「迁移对比…」选中它即可逐项核对。");
+}
+
+void MainWindow::OnSoftwareExportHtml() {
+    if (!SoftwareExportReady(hwnd_)) return;
+    const auto snap = SoftwareScanner::LastSnapshot();
+    std::wstring path;
+    if (!PickSaveFile(hwnd_, L"导出分析报表（自包含网页，可直接发给别人）",
+                      L"网页 (HTML)\0*.html\0所有文件\0*.*\0", L"html",
+                      SuggestedName(L"分析报表-", snap.machine.host, L".html"), path)) {
+        return;
+    }
+    const std::string html =
+        ReportHtml::Render(SoftwareInventory::InventoryPageJson(snap));
+    std::wstring err;
+    if (!ReportHtml::WriteTo(path, html, err)) {
+        MessageBoxW(hwnd_, err.c_str(), L"导出报表", MB_OK | MB_ICONERROR);
+        return;
+    }
+    OfferToOpen(hwnd_, path, L"导出分析报表");
+    ShowHint(L"✓ 报表已导出：" + path);
+}
+
+void MainWindow::OnSoftwareCompare() {
+    // 1) the old PC's snapshot, carried over as a file.
+    wchar_t file[MAX_PATH] = {};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = hwnd_;
+    ofn.lpstrFilter = kJsonFilter;
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrTitle =
+        L"迁移对比：选择旧电脑的软件清单（旧机上用「导出清单 JSON」或 MiniSys.exe inventory 生成）";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameW(&ofn) || !file[0]) return;
+    const std::wstring oldFile = file;
+
+    // 2) where the report goes (this PC is the "new" one).
+    wchar_t host[256] = {};
+    DWORD n = 256;
+    GetComputerNameExW(ComputerNameDnsHostname, host, &n);
+    std::wstring htmlFile;
+    if (!PickSaveFile(hwnd_, L"保存迁移核对报告",
+                      L"网页 (HTML)\0*.html\0所有文件\0*.*\0", L"html",
+                      SuggestedName(L"迁移核对-to-", host, L".html"), htmlFile)) {
+        return;
+    }
+
+    // 3) the job on the worker: load, scan this PC, compare, write.
+    exportResult_ = ExportResult{};
+    const HWND hwnd = hwnd_;
+    auto& svc = SessionService::Instance();
+    if (!svc.RunExportAsync([hwnd, oldFile, htmlFile, this]() {
+        ExportResult r;
+        std::wstring err;
+        InventorySnapshot oldSnap, newSnap;
+        if (!SoftwareInventory::LoadSnapshot(oldFile, oldSnap, err)) {
+            r.error = L"读不了旧电脑清单：" + err;
+        } else {
+            InventoryConfig cfg;
+            cfg.toolVersion = MINISYS_VERSION_TITLE;
+            std::atomic<bool> cancel(false);
+            std::wstring warn;
+            newSnap = SoftwareInventory::Scan(cfg, cancel,
+                [hwnd](unsigned long long, unsigned long long, const std::wstring& msg) {
+                    SessionService::Instance().SetProgressText(L"迁移对比：" + msg);
+                    PostMessageW(hwnd, WM_APP_SCAN_PROGRESS, 0, 0);
+                }, &warn);
+            const CompareResult res =
+                SoftwareCompare::Compare(oldSnap, newSnap, CompareOptions{}, true);
+            const Json page = SoftwareCompare::ToJson(res, MINISYS_VERSION_TITLE,
+                                                      newSnap.generatedAt);
+            if (!ReportHtml::WriteTo(htmlFile, ReportHtml::Render(page), err)) {
+                r.error = err;
+            } else {
+                r.ok = true;
+                r.path = htmlFile;
+                r.summary = FormatW(
+                    L"旧电脑 %s（%zu 项）→ 新电脑 %s（%zu 项）：缺失 %zu · 部分缺失 %zu · "
+                    L"版本不同 %zu · 新增 %zu · 一致 %zu",
+                    oldSnap.machine.host.c_str(), res.oldTotal,
+                    newSnap.machine.host.c_str(), res.newTotal, res.missing, res.partial,
+                    res.version, res.extra, res.matched);
+                if (!warn.empty()) r.summary += L"\n提示：" + warn;
+            }
+        }
+        exportResult_ = std::move(r);
+        // The UI reads exportResult_ only after this message.
+        PostMessageW(hwnd, WM_APP_EXPORT_DONE,
+                     static_cast<WPARAM>(SessionService::Instance().CurrentTaskGen()), 0);
+    })) {
+        ShowHint(L"ℹ 已有任务在进行中，请稍候。");
+        return;
+    }
+    SetTaskBusy(TaskMode::Exporting);
+    UpdateStatusBar();
+}
+
+void MainWindow::OnExportDone() {
+    SetTaskBusy(TaskMode::None);
+    SessionService::Instance().SetProgressText(L"就绪");
+    if (!exportResult_.ok) {
+        MessageBoxW(hwnd_, exportResult_.error.c_str(), L"迁移对比", MB_OK | MB_ICONERROR);
+        return;
+    }
+    OfferToOpen(hwnd_, exportResult_.path, L"迁移对比完成");
+    ShowHint(L"✓ " + exportResult_.summary);
+}
+
+void MainWindow::OnSoftwarePickCategory(int index, bool assignToRow) {
+    auto* sp = Software();
+    if (!sp) return;
+    if (index < 0) {
+        sp->SetCategoryFilter(L"");
+    } else {
+        const auto cats = SoftwarePresenter::CategoryMenu(sp->AllRows());
+        if (static_cast<size_t>(index) >= cats.size()) return;
+        if (assignToRow) {
+            const size_t n = sp->AssignCategory(swAssignKey_, cats[static_cast<size_t>(index)].first);
+            ShowHint(n ? FormatW(L"✓ 已归入「%s」（同类共 %zu 行），已记住，下次扫描仍然有效。",
+                                 cats[static_cast<size_t>(index)].second.c_str(), n)
+                       : L"ℹ 没有保存成功（software-categories.json 不可写？详见日志）。");
+        } else {
+            sp->SetCategoryFilter(cats[static_cast<size_t>(index)].first);
+        }
+    }
+    // The picker's caption names the filter in force when it fits.
+    const std::wstring cap =
+        sp->CategoryFilter().empty()
+            ? std::wstring(L"分类 ▾")
+            : L"分类: " + SoftwareInventory::CategoryLabel(sp->CategoryFilter()) + L" ▾";
+    SetWindowTextW(h_.swCategory,
+                   CaptionFits(h_.swCategory, cap) ? cap.c_str() : L"分类 ▾");
+}
+
+void MainWindow::OnSoftwareCategoryMenu() {
+    auto* sp = Software();
+    if (!sp) return;
+    const auto cats = SoftwarePresenter::CategoryMenu(sp->AllRows());
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING | (sp->CategoryFilter().empty() ? MF_CHECKED : 0),
+                IDM_SW_CAT_CLEAR, L"全部分类");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    for (size_t i = 0; i < cats.size() && i < 100; ++i) {
+        AppendMenuW(m, MF_STRING | (cats[i].first == sp->CategoryFilter() ? MF_CHECKED : 0),
+                    IDM_SW_CAT_FIRST + static_cast<int>(i), cats[i].second.c_str());
+    }
+    swMenuAssigns_ = false;
+    RECT rc{};
+    GetWindowRect(h_.swCategory, &rc);
+    const int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                   rc.left, rc.bottom, 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    if (cmd) SendMessageW(hwnd_, WM_COMMAND, MAKEWPARAM(cmd, 0), 0);
+}
+
+void MainWindow::OnSoftwareCustomCategory() {
+    auto* sp = Software();
+    if (!sp) return;
+    std::wstring label;
+    if (!dialogs::PromptText(hwnd_, hInst_, L"自定义分类",
+                             L"给这个软件归的新分类叫什么？（最多 24 个字）", L"", label)) {
+        return;
+    }
+    const std::wstring id = SoftwarePresenter::CustomCategoryId(label);
+    if (id.empty()) {
+        ShowHint(L"ℹ 名字不可用（太长，或只有空格）。");
+        return;
+    }
+    const size_t n = sp->AssignCategory(swAssignKey_, id);
+    ShowHint(n ? FormatW(L"✓ 已归入新分类「%s」（同类共 %zu 行），已记住。", label.c_str(), n)
+               : L"ℹ 没有保存成功（software-categories.json 不可写？详见日志）。");
+}
+
+void MainWindow::OnSoftwareOpenDir() {
+    auto* sp = Software();
+    const int sel = ListView_GetNextItem(h_.list, -1, LVNI_SELECTED);
+    const ScanItem* it = sp ? sp->ItemAtRow(sel) : nullptr;
+    if (!it) return;
+    std::error_code ec;
+    const std::wstring dir = it->path.wstring();
+    // Rows without a registered location carry a `software:` pseudo-path.
+    if (dir.rfind(L"software:", 0) == 0 ||
+        !std::filesystem::is_directory(it->path, ec)) {
+        ShowHint(L"ℹ 这一项没有登记安装目录。");
+        return;
+    }
+    ShellExecuteW(hwnd_, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+void MainWindow::OnSoftwareContextMenu() {
+    auto* sp = Software();
+    if (!sp) return;
+    DWORD pos = GetMessagePos();
+    POINT pt{ GET_X_LPARAM(pos), GET_Y_LPARAM(pos) };
+
+    // r7 X-6: the menu acts on the row UNDER the cursor.
+    {
+        POINT lv = pt;
+        ScreenToClient(h_.list, &lv);
+        LVHITTESTINFO ht{};
+        ht.pt = lv;
+        ListView_SubItemHitTest(h_.list, &ht);
+        if (ht.iItem >= 0) {
+            ListView_SetItemState(h_.list, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
+            ListView_SetItemState(h_.list, ht.iItem, LVIS_SELECTED | LVIS_FOCUSED,
+                                  LVIS_SELECTED | LVIS_FOCUSED);
+            UpdateWindow(h_.list);
+        }
+    }
+    const int sel = ListView_GetNextItem(h_.list, -1, LVNI_SELECTED);
+    const ScanItem* it = sp->ItemAtRow(sel);
+    swAssignKey_ = it ? it->uid : L"";
+    swMenuAssigns_ = true;   // the category ids below re-label the row
+
+    const auto cats = SoftwarePresenter::CategoryMenu(sp->AllRows());
+    HMENU hMenu = CreatePopupMenu();
+    AppendMenuW(hMenu, MF_STRING | (it ? 0 : MF_GRAYED), IDM_SW_OPEN_DIR, L"打开安装目录");
+    AppendMenuW(hMenu, MF_STRING | (it ? 0 : MF_GRAYED), IDM_LIST_INFO, L"说明（这是什么？）…");
+    AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+    HMENU sub = CreatePopupMenu();
+    for (size_t i = 0; i < cats.size() && i < 100; ++i) {
+        AppendMenuW(sub, MF_STRING | ((it && it->category == cats[i].first) ? MF_CHECKED : 0),
+                    IDM_SW_CAT_FIRST + static_cast<int>(i), cats[i].second.c_str());
+    }
+    AppendMenuW(hMenu, MF_POPUP | (it ? 0 : MF_GRAYED),
+                reinterpret_cast<UINT_PTR>(sub), L"归类为");
+    AppendMenuW(hMenu, MF_STRING | (it ? 0 : MF_GRAYED), IDM_SW_CAT_CUSTOM, L"自定义分类…");
+    AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(hMenu, MF_STRING, IDC_BTN_SW_EXPORT_JSON, L"导出清单 JSON…");
+    AppendMenuW(hMenu, MF_STRING, IDC_BTN_SW_EXPORT_HTML, L"导出分析报表 HTML…");
+    AppendMenuW(hMenu, MF_STRING, IDC_BTN_SW_COMPARE,    L"迁移对比…");
+    AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(hMenu, MF_STRING, IDC_BTN_SCAN, L"重新扫描");
+    const int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                   pt.x, pt.y, 0, hwnd_, nullptr);
+    DestroyMenu(hMenu);   // recursive — releases 归类为 as well
+    if (cmd) SendMessageW(hwnd_, WM_COMMAND, MAKEWPARAM(cmd, 0), 0);
+}
+
+void MainWindow::OnSoftwareDashboardClick() {
+    auto* sp = Software();
+    if (!sp) return;
+    DWORD pos = GetMessagePos();
+    POINT pt{ GET_X_LPARAM(pos), GET_Y_LPARAM(pos) };
+    ScreenToClient(h_.dash, &pt);
+    std::wstring category;
+    if (!dashboard::HitTest(sp->Dashboard(), pt, h_.dash, category)) return;
+    // Clicking the bar of the category already in force clears the filter.
+    if (category.empty() || category == sp->CategoryFilter()) {
+        OnSoftwarePickCategory(-1, false);
+        return;
+    }
+    const auto cats = SoftwarePresenter::CategoryMenu(sp->AllRows());
+    for (size_t i = 0; i < cats.size(); ++i) {
+        if (cats[i].first == category) {
+            OnSoftwarePickCategory(static_cast<int>(i), false);
+            return;
+        }
+    }
 }
 
 void MainWindow::OnChooseTarget() {
@@ -2757,7 +3262,7 @@ void MainWindow::RunSelfTest() {
                  UiScale(hwnd_, 96), origW, origH, minW, minH));
 
     for (int t = 0; t < static_cast<int>(TabId::Count); ++t) {
-        TabCtrl_SetCurSel(h_.tab, t);
+        TabCtrl_SetCurSel(h_.tab, t);   // display slots, in strip order (v2.29)
         OnTabChanged();
         for (int pass = 0; pass < 2; ++pass) {
             SetWindowPos(hwnd_, nullptr, 0, 0, pass ? minW : origW,
@@ -2767,7 +3272,7 @@ void MainWindow::RunSelfTest() {
             AuditReport rep = AuditVisibleControls(
                 h_, HighContrastOn() ? CLR_INVALID : kChromeBgr);
             line(FormatW(L"\r\n[%s] %s size, client %ldx%ld: %zu controls, %zu problem(s)",
-                         TabName(static_cast<TabId>(t)),
+                         TabName(TabFromDisplayIndex(t)),
                          pass ? L"minimum" : L"default", cr.right, cr.bottom,
                          rep.inventory.size(), rep.problems.size()));
             if (pass == 0) {

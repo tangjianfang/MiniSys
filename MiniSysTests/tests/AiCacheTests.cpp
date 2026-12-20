@@ -111,6 +111,42 @@ TEST_F(AiCacheTests, StatusTextReportsCountsAndMissingTabs) {
     EXPECT_NE(text.find(L"大文件/去重"), std::wstring::npos);
     EXPECT_NE(text.find(L"无缓存"), std::wstring::npos);   // unscanned tab
     EXPECT_NE(text.find(L"扫描范围"), std::wstring::npos);
+    EXPECT_NE(text.find(L"软件清单"), std::wstring::npos);   // v2.29
+}
+
+// v2.29: the 软件清单 is mirrored for the AI like every other tab, with the
+// columns the page shows. It is an INVENTORY: its `path` is an install
+// directory, so nothing may feed it back to `delete` (see AiDeleteTests).
+TEST_F(AiCacheTests, SoftwareInventoryIsMirroredWithItsColumns) {
+    EXPECT_EQ(AiCache::TabStem(TabId::Software), L"software");
+    EXPECT_FALSE(AiCache::TabStem(TabId::Software).empty());
+
+    std::vector<ScanItem> rows{MakeRow(L"C:\\Program Files\\Git", 300, 1)};
+    rows[0].uid = L"git";
+    rows[0].title = L"Git";
+    rows[0].version = L"2.45.1";
+    rows[0].publisher = L"The Git Development Community";
+    rows[0].sources = L"Arp64,Appx";
+    rows[0].category = L"dev";
+    rows[0].riskLevel = RiskLevel::InfoOnly;
+    rows[0].strategy = CleanStrategy::InfoOnly;
+    ASSERT_TRUE(AiCache::ExportTab(TabId::Software, rows, 789, false));
+    EXPECT_TRUE(fs::exists(base_ / L"results-software.jsonl"));
+
+    std::vector<ScanItem> back;
+    uint64_t scanAt = 0;
+    ASSERT_TRUE(AiCache::LoadTab(TabId::Software, back, scanAt));
+    ASSERT_EQ(back.size(), 1u);
+    EXPECT_EQ(back[0].uid, L"git");
+    EXPECT_EQ(back[0].version, L"2.45.1");
+    EXPECT_EQ(back[0].publisher, L"The Git Development Community");
+    EXPECT_EQ(back[0].sources, L"Arp64,Appx");
+    EXPECT_EQ(back[0].riskLevel, RiskLevel::InfoOnly);
+    EXPECT_EQ(scanAt, 789u);
+
+    auto text = AiCache::StatusText();
+    EXPECT_NE(text.find(L"软件清单"), std::wstring::npos);
+    EXPECT_NE(text.find(L"1 项"), std::wstring::npos);
 }
 
 } // namespace

@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniSys 报表</title>
+<style>
+:root{--accent:#0067c0;--ink:#1a1a1a;--muted:#5a5a5a;--line:#dcdcdf;
+--miss:#c62828;--ver:#b25000;--extra:#1a7f37;--ok:#4a6b8a;--skip:#9a9a9e}
+*{box-sizing:border-box}
+body{margin:0;padding:20px 24px 40px;color:var(--ink);background:#fafafa;
+font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+h1{font-size:20px;margin:0 0 2px}
+h2{font-size:15px;margin:18px 0 8px}
+.sub{color:var(--muted);margin:0 0 14px}
+.card{background:#fff;border:1px solid #c8d4e0;border-radius:8px;padding:12px 16px;margin-bottom:14px}
+.card h2{margin:0 0 8px}
+.catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:6px}
+.cattile{border:1px solid var(--line);border-radius:6px;padding:5px 10px;background:#fff;cursor:pointer}
+.cattile:hover{border-color:var(--accent)}
+.cattile.on{border-color:var(--accent);background:#e8f1fb}
+.cattile .t{font-weight:600}
+.cattile .d{color:var(--muted);font-variant-numeric:tabular-nums}
+.cattile .miss{color:var(--miss);font-weight:600}
+.cattile .ver{color:var(--ver);font-weight:600}
+.cattile .extra{color:var(--extra);font-weight:600}
+.card .note{margin:8px 0 0}
+.machines{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.machine{flex:1 1 340px;background:#fff;border:1px solid #c8d4e0;border-radius:8px;padding:12px 16px}
+.machine .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;background:#e8f1fb;color:#005ab4;margin-right:6px}
+.machine .host{font-weight:bold;font-size:15px}
+.machine table{margin-top:6px;border-collapse:collapse}
+.machine td{padding:1px 10px 1px 0;vertical-align:top;border:0}
+.machine td:first-child{color:var(--muted);white-space:nowrap}
+.machine tr.diff td:last-child{color:var(--ver);font-weight:bold}
+.kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.kpi{flex:1 1 150px;background:#fff;border:1px solid #c8d4e0;border-radius:8px;padding:10px 14px}
+.kpi .v{font-size:22px;font-weight:bold;line-height:1.2}
+.kpi .v small{font-size:12px;font-weight:normal;color:var(--muted)}
+.kpi .l{color:var(--muted)}
+.kpi.warn .v{color:var(--ver)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+.chip{border:1px solid #c6ccd4;background:#fff;border-radius:16px;padding:4px 12px;font:inherit;cursor:pointer;color:var(--ink)}
+.chip b{font-size:14px;margin-right:4px}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip.missing b{color:var(--miss)}
+.chip.version b{color:var(--ver)}
+.chip.extra b{color:var(--extra)}
+.chip.matched b{color:var(--ok)}
+.chip.skipped{color:var(--skip)}
+.chip.on b{color:#fff}
+table.grid{border-collapse:collapse;width:100%;background:#fff}
+.grid th,.grid td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.grid th{background:#eef2f7;white-space:nowrap;cursor:pointer;user-select:none}
+.grid th.nosort{cursor:default}
+.grid td.num,.grid th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;width:9%}
+.grid td.cat,.grid td.nowrap{white-space:nowrap}
+.grid tbody tr:hover td{background:#f0f6ff}
+.grid tbody tr.done .name{color:var(--skip);text-decoration:line-through}
+.grid tfoot td{background:#eef2f7;font-weight:bold}
+.grid td.tight{width:30px;text-align:center}
+.bars{list-style:none;margin:0;padding:0}
+.bars li{display:grid;grid-template-columns:120px 1fr 52px 80px;align-items:center;gap:10px;padding:3px 0}
+.bars .track{background:#eef0f3;border-radius:3px;height:14px;overflow:hidden}
+.bars .fill{height:14px;background:#5aa2e8;border-radius:3px;min-width:2px}
+.bars .num{font-variant-numeric:tabular-nums;text-align:right;color:var(--muted)}
+.badge{display:inline-block;border-radius:4px;padding:1px 7px;font-size:12px;white-space:nowrap}
+.badge.missing{background:#fdecea;color:var(--miss)}
+.badge.version{background:#fdf0e3;color:var(--ver)}
+.badge.extra{background:#e8f5ec;color:var(--extra)}
+.badge.matched{background:#eef2f7;color:var(--ok)}
+.badge.skipped{background:#f2f2f3;color:var(--skip)}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.controls input[type=search],.controls select{font:inherit;padding:4px 8px;border:1px solid #c6ccd4;border-radius:4px;background:#fff}
+.controls input[type=search]{min-width:260px}
+.btn{font:inherit;padding:5px 12px;border:1px solid #c6ccd4;background:#fff;border-radius:4px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:hover{filter:brightness(.96)}
+.name{font-weight:600}
+.path{color:#8a8a8e;font-size:11px;word-break:break-all}
+.note{color:var(--muted);font-size:12px}
+.note.warn{color:var(--ver)}
+.mono{font-family:Consolas,"Courier New",monospace;font-size:12px}
+a{color:#0645ad;text-decoration:none}
+a:hover{text-decoration:underline}
+.empty{color:var(--muted);padding:18px;text-align:center;background:#fff;border:1px dashed var(--line);border-radius:6px}
+.foot{color:var(--muted);font-size:12px;margin-top:16px}
+@media print{
+body{background:#fff;padding:0}
+.chips,.controls,.btn{display:none}
+.card,.machine,.kpi{break-inside:avoid}
+table.grid{font-size:11px}
+.badge{border:1px solid currentColor}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function () {
+'use strict';
+var DATA = /*__MINISYS_DATA__*/{"kind": "compare", "generatedAt": "2026-12-20 14:05:12", "tool": "MiniSys v2.29（原型样例数据）", "old": {"label": "旧电脑", "host": "DESKTOP-OLD7", "generatedAt": "2026-12-19 20:11:03", "live": false, "total": 130, "machine": {"host": "DESKTOP-OLD7", "user": "tjf", "osCaption": "Microsoft Windows 11 专业版", "osVersion": "10.0.26100", "model": "Lenovo 20YQ001BCD", "cpu": "11th Gen Intel(R) Core(TM) i7-11800H", "ramBytes": 34359738368, "drives": [{"root": "C:\\", "totalBytes": 511101108224, "freeBytes": 52613349376}, {"root": "D:\\", "totalBytes": 1023275958272, "freeBytes": 225485783040}]}}, "new": {"label": "新电脑", "host": "DESKTOP-NEWX", "generatedAt": "2026-12-20 14:05:10", "live": true, "total": 96, "machine": {"host": "DESKTOP-NEWX", "user": "tjf", "osCaption": "Microsoft Windows 11 专业版", "osVersion": "10.0.26200", "model": "Lenovo 21F6CTO1WW", "cpu": "Intel(R) Core(TM) Ultra 9 285H", "ramBytes": 68719476736, "drives": [{"root": "C:\\", "totalBytes": 1023275958272, "freeBytes": 687194767360}]}}, "summary": {"matched": 3, "version": 4, "partial": 2, "missing": 14, "extra": 3, "skipped": 2, "byCategory": [{"id": "dev", "label": "开发工具", "old": 14, "new": 6, "matched": 1, "version": 3, "partial": 2, "missing": 8, "extra": 0}, {"id": "sysutil", "label": "系统工具", "old": 2, "new": 2, "matched": 0, "version": 0, "partial": 0, "missing": 2, "extra": 2}, {"id": "media", "label": "影音与创作", "old": 2, "new": 0, "matched": 0, "version": 0, "partial": 0, "missing": 2, "extra": 0}, {"id": "net", "label": "网络与远程", "old": 1, "new": 0, "matched": 0, "version": 0, "partial": 0, "missing": 1, "extra": 0}, {"id": "ai", "label": "AI 工具", "old": 1, "new": 0, "matched": 0, "version": 0, "partial": 0, "missing": 1, "extra": 0}, {"id": "im", "label": "通讯与协作", "old": 2, "new": 2, "matched": 1, "version": 1, "partial": 0, "missing": 0, "extra": 0}, {"id": "office", "label": "办公与文档", "old": 0, "new": 1, "matched": 0, "version": 0, "partial": 0, "missing": 0, "extra": 1}, {"id": "browser", "label": "浏览器", "old": 1, "new": 1, "matched": 1, "version": 0, "partial": 0, "missing": 0, "extra": 0}, {"id": "inbox", "label": "Windows 自带", "old": 2, "new": 2, "matched": 0, "version": 0, "partial": 0, "missing": 0, "extra": 0}]}, "rows": [{"matchKey": "git", "name": "Git", "category": "dev", "categoryLabel": "开发工具", "publisher": "The Git Development Community", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["2.52.0"], "sizeBytes": 371195904, "sizeSource": "Estimated", "installDate": "2025-12-04", "location": "C:\\Program Files\\Git", "url": "https://git-scm.com/", "sources": ["Arp64"]}, "new": null}, {"matchKey": "beyond compare", "name": "Beyond Compare", "category": "dev", "categoryLabel": "开发工具", "publisher": "Scooter Software", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["5.1.7.31736"], "sizeBytes": 65011712, "sizeSource": "Estimated", "installDate": "2026-06-06", "location": "", "url": "https://www.scootersoftware.com/", "sources": ["Arp64"]}, "new": null}, {"matchKey": "sourcetree", "name": "SourceTree", "category": "dev", "categoryLabel": "开发工具", "publisher": "Atlassian", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["3.4.28"], "sizeBytes": 25165824, "sizeSource": "Estimated", "installDate": "2026-01-17", "location": "", "url": "", "sources": ["ArpUser"]}, "new": null}, {"matchKey": "kicad", "name": "KiCad", "category": "dev", "categoryLabel": "开发工具", "publisher": "KiCad", "status": "MISSING", "note": "旧机未登记体积", "noteWarn": false, "old": {"versions": ["10.0.6"], "sizeBytes": 0, "sizeSource": "Estimated", "installDate": "2026-09-29", "location": "", "url": "", "sources": ["Arp64"]}, "new": null}, {"matchKey": "7-zip (x64)", "name": "7-Zip", "category": "sysutil", "categoryLabel": "系统工具", "publisher": "Igor Pavlov", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["26.01"], "sizeBytes": 6291456, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["Arp64"]}, "new": null}, {"matchKey": "vlc media player", "name": "VLC media player", "category": "media", "categoryLabel": "影音与创作", "publisher": "VideoLAN", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["3.0.21"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "", "location": "", "url": "https://www.videolan.org/", "sources": ["Arp32"]}, "new": null}, {"matchKey": "everything (x64)", "name": "Everything", "category": "sysutil", "categoryLabel": "系统工具", "publisher": "voidtools", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["1.4.1.1032"], "sizeBytes": 3145728, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["Arp64"]}, "new": null}, {"matchKey": "msys2", "name": "MSYS2", "category": "dev", "categoryLabel": "开发工具", "publisher": "The MSYS2 Developers", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["20260611"], "sizeBytes": 340787200, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["ArpUser"]}, "new": null}, {"matchKey": "rustup", "name": "Rustup", "category": "dev", "categoryLabel": "开发工具", "publisher": "", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["1.29.1"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "", "location": "", "url": "", "sources": ["ArpUser"]}, "new": null}, {"matchKey": "cmake", "name": "CMake", "category": "dev", "categoryLabel": "开发工具", "publisher": "Kitware", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["4.2.0"], "sizeBytes": 156237824, "sizeSource": "Estimated", "installDate": "2025-12-04", "location": "", "url": "", "sources": ["Arp64"]}, "new": null}, {"matchKey": "sdcc", "name": "SDCC", "category": "dev", "categoryLabel": "开发工具", "publisher": "sdcc.sourceforge.net", "status": "MISSING", "note": "旧机未登记版本号", "noteWarn": true, "old": {"versions": [""], "sizeBytes": 0, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["Arp64"]}, "new": null}, {"matchKey": "faststone capture", "name": "FastStone Capture", "category": "media", "categoryLabel": "影音与创作", "publisher": "FastStone Corporation", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["11.0"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "", "location": "", "url": "", "sources": ["Arp32"]}, "new": null}, {"matchKey": "clash verge", "name": "Clash Verge", "category": "net", "categoryLabel": "网络与远程", "publisher": "Clash Verge Rev", "status": "MISSING", "note": "", "noteWarn": false, "old": {"versions": ["2.5.10"], "sizeBytes": 226492416, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["Arp64"]}, "new": null}, {"matchKey": "ollama", "name": "Ollama", "category": "ai", "categoryLabel": "AI 工具", "publisher": "Ollama", "status": "MISSING", "note": "模型数据在用户目录，需单独迁移", "noteWarn": false, "old": {"versions": ["0.40.22"], "sizeBytes": 3661627392, "sizeSource": "Estimated", "installDate": "2026-12-13", "location": "", "url": "https://ollama.com/", "sources": ["ArpUser"]}, "new": null}, {"matchKey": "python (64-bit)", "name": "Python", "category": "dev", "categoryLabel": "开发工具", "publisher": "Python Software Foundation", "status": "PARTIAL", "note": "缺少版本：3.12.10（依赖 3.12 的虚拟环境需重建）", "noteWarn": true, "old": {"versions": ["3.12.10", "3.13.7"], "sizeBytes": 336592896, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "https://www.python.org/", "sources": ["ArpUser"]}, "new": {"versions": ["3.13.7"], "sizeBytes": 171966464, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["ArpUser"]}}, {"matchKey": "windows software development kit - windows", "name": "Windows Software Development Kit", "category": "dev", "categoryLabel": "开发工具", "publisher": "Microsoft Corporation", "status": "PARTIAL", "note": "缺少版本：10.1.26100.4654 / 10.1.26100.7175 / 10.1.26100.8249", "noteWarn": false, "old": {"versions": ["10.1.26100.4654", "10.1.26100.7175", "10.1.26100.8249"], "sizeBytes": 5693767680, "sizeSource": "Estimated", "installDate": "2026-01-17", "location": "", "url": "", "sources": ["Arp32"]}, "new": {"versions": ["10.1.26200.1"], "sizeBytes": 2462056448, "sizeSource": "Estimated", "installDate": "2026-12-20", "location": "", "url": "", "sources": ["Arp32"]}}, {"matchKey": "visual studio community 2026", "name": "Visual Studio Community 2026", "category": "dev", "categoryLabel": "开发工具", "publisher": "Microsoft Corporation", "status": "VERSION", "note": "新机版本更新（18.8.2 → 18.9.1）", "noteWarn": false, "old": {"versions": ["18.8.2"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "2026-01-17", "location": "", "url": "", "sources": ["Arp32"]}, "new": {"versions": ["18.9.1"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "2026-12-19", "location": "", "url": "", "sources": ["Arp32"]}}, {"matchKey": "node.js", "name": "Node.js", "category": "dev", "categoryLabel": "开发工具", "publisher": "Node.js Foundation", "status": "VERSION", "note": "新机版本更旧（26.1.0 → 22.14.0）", "noteWarn": true, "old": {"versions": ["26.1.0"], "sizeBytes": 117440512, "sizeSource": "Estimated", "installDate": "2026-05-15", "location": "C:\\Program Files\\nodejs", "url": "https://nodejs.org/", "sources": ["Arp64"]}, "new": {"versions": ["22.14.0"], "sizeBytes": 113246208, "sizeSource": "Estimated", "installDate": "2026-12-19", "location": "C:\\Program Files\\nodejs", "url": "https://nodejs.org/", "sources": ["Arp64"]}}, {"matchKey": "wechat", "name": "WeChat", "category": "im", "categoryLabel": "通讯与协作", "publisher": "腾讯科技(深圳)有限公司", "status": "VERSION", "note": "新机版本更旧（4.1.15.13 → 4.1.12.2）", "noteWarn": true, "old": {"versions": ["4.1.15.13"], "sizeBytes": 932184064, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["Arp32"]}, "new": {"versions": ["4.1.12.2"], "sizeBytes": 912261120, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["Arp32"]}}, {"matchKey": "github cli", "name": "GitHub CLI", "category": "dev", "categoryLabel": "开发工具", "publisher": "GitHub, Inc.", "status": "VERSION", "note": "新机已安装但未登记版本号，请手动确认", "noteWarn": true, "old": {"versions": ["2.94.0"], "sizeBytes": 41943040, "sizeSource": "Estimated", "installDate": "2026-06-15", "location": "", "url": "https://cli.github.com/", "sources": ["Arp64"]}, "new": {"versions": [""], "sizeBytes": 0, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "https://cli.github.com/", "sources": ["Arp64"]}}, {"matchKey": "powertoys", "name": "PowerToys", "category": "sysutil", "categoryLabel": "系统工具", "publisher": "Microsoft Corporation", "status": "EXTRA", "note": "新电脑预装", "noteWarn": false, "old": null, "new": {"versions": ["0.95.0"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "2026-12-20", "location": "", "url": "", "sources": ["Appx"]}}, {"matchKey": "autohotkey", "name": "AutoHotkey", "category": "sysutil", "categoryLabel": "系统工具", "publisher": "AutoHotkey Foundation LLC", "status": "EXTRA", "note": "", "noteWarn": false, "old": null, "new": {"versions": ["2.0.19"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "2026-12-20", "location": "", "url": "", "sources": ["Arp64"]}}, {"matchKey": "adobe acrobat", "name": "Adobe Acrobat Reader", "category": "office", "categoryLabel": "办公与文档", "publisher": "Adobe", "status": "EXTRA", "note": "", "noteWarn": false, "old": null, "new": {"versions": ["25.001.20432"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "2026-12-19", "location": "", "url": "", "sources": ["Arp64"]}}, {"matchKey": "microsoft visual studio code (user)", "name": "Microsoft Visual Studio Code (User)", "category": "dev", "categoryLabel": "开发工具", "publisher": "Microsoft Corporation", "status": "MATCHED", "note": "", "noteWarn": false, "old": {"versions": ["1.151.1"], "sizeBytes": 1040187392, "sizeSource": "Estimated", "installDate": "2026-12-19", "location": "", "url": "https://code.visualstudio.com/", "sources": ["ArpUser"]}, "new": {"versions": ["1.151.1"], "sizeBytes": 1038090240, "sizeSource": "Estimated", "installDate": "2026-12-19", "location": "", "url": "https://code.visualstudio.com/", "sources": ["ArpUser"]}}, {"matchKey": "google chrome", "name": "Google Chrome", "category": "browser", "categoryLabel": "浏览器", "publisher": "Google LLC", "status": "MATCHED", "note": "", "noteWarn": false, "old": {"versions": ["159.0.8154.108"], "sizeBytes": 564133888, "sizeSource": "Estimated", "installDate": "2026-12-19", "location": "", "url": "https://www.google.com/chrome/", "sources": ["Arp32"]}, "new": {"versions": ["159.0.8154.108"], "sizeBytes": 564133888, "sizeSource": "Estimated", "installDate": "2026-12-19", "location": "", "url": "https://www.google.com/chrome/", "sources": ["Arp32"]}}, {"matchKey": "qq", "name": "QQ", "category": "im", "categoryLabel": "通讯与协作", "publisher": "腾讯科技(深圳)有限公司", "status": "MATCHED", "note": "", "noteWarn": false, "old": {"versions": ["9.9.36.53644"], "sizeBytes": 1229979648, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["Arp32"]}, "new": {"versions": ["9.9.36.53644"], "sizeBytes": 1229979648, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["Arp32"]}}, {"matchKey": "appx:microsoft.windowscalculator", "name": "计算器", "category": "inbox", "categoryLabel": "Windows 自带", "publisher": "Microsoft Corporation", "status": "SKIPPED", "note": "", "noteWarn": false, "old": {"versions": ["2025.2501.0.0"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "", "location": "", "url": "", "sources": ["Appx"]}, "new": {"versions": ["2026.1201.0.0"], "sizeBytes": 0, "sizeSource": "Unknown", "installDate": "", "location": "", "url": "", "sources": ["Appx"]}}, {"matchKey": "appx:microsoft.windows.photos", "name": "照片", "category": "inbox", "categoryLabel": "Windows 自带", "publisher": "Microsoft Corporation", "status": "SKIPPED", "note": "", "noteWarn": false, "old": {"versions": ["26.218.1108.0006"], "sizeBytes": 645922816, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["ArpUser", "Appx"]}, "new": {"versions": ["26.218.1108.0006"], "sizeBytes": 645922816, "sizeSource": "Estimated", "installDate": "", "location": "", "url": "", "sources": ["ArpUser", "Appx"]}}]};
+var app = document.getElementById('app');
+if (!DATA || !DATA.kind) { app.textContent = '报告缺少数据。'; return; }
+
+// ---------- 状态与常量 ----------
+var STATUS = {
+  MISSING: { label: '缺失', cls: 'missing', help: '旧电脑有、新电脑没有——需要在新电脑上安装' },
+  PARTIAL: { label: '部分缺失', cls: 'missing', help: '同一软件装了多个版本，新电脑只装了其中一部分' },
+  VERSION: { label: '版本不同', cls: 'version', help: '两边都装了，但版本不一致' },
+  EXTRA:   { label: '新增', cls: 'extra', help: '只有新电脑有' },
+  MATCHED: { label: '一致', cls: 'matched', help: '两边都有，版本相同' },
+  SKIPPED: { label: '不参与核对', cls: 'skipped', help: '系统自带应用或更新补丁，默认不核对' }
+};
+var STATUS_ORDER = ['MISSING', 'PARTIAL', 'VERSION', 'EXTRA', 'MATCHED', 'SKIPPED'];
+var ACTIONABLE = { MISSING: 1, PARTIAL: 1, VERSION: 1 };
+var SOURCE_LABEL = { Arp64: '系统(64位)', Arp32: '系统(32位)', ArpUser: '当前用户', Appx: '商店应用' };
+var SIZE_MARK = { Estimated: '≈ ', Measured: '', Unknown: '' };
+
+// ---------- 基础工具 ----------
+// 所有来自清单的文本都经 textContent 写入，名称或路径不会被当成 HTML 解释。
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = String(text);
+  return e;
+}
+function fmtBytes(b) {
+  if (!b || b <= 0) return '—';
+  var u = [['GB', 1073741824], ['MB', 1048576], ['KB', 1024]];
+  for (var i = 0; i < u.length; i++) if (b >= u[i][1]) return (b / u[i][1]).toFixed(2) + ' ' + u[i][0];
+  return b + ' B';
+}
+function fmtGb(b) { return b ? (b / 1073741824).toFixed(0) + ' GB' : '—'; }
+function safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : ''; }
+function sourceText(sources) {
+  var out = [], i;
+  for (i = 0; i < (sources || []).length; i++) {
+    var l = SOURCE_LABEL[sources[i]] || sources[i];
+    if (out.indexOf(l) < 0) out.push(l);
+  }
+  return out.join('+') || '—';
+}
+function sizeText(bytes, source) {
+  return bytes > 0 ? (SIZE_MARK[source] || '') + fmtBytes(bytes) : '—';
+}
+function versionsText(side) {
+  if (!side) return '';
+  var v = side.versions || [];
+  return v.length ? v.join('、') : '（未登记版本）';
+}
+
+// ---------- 已处理勾选（localStorage）----------
+var storeKey = 'minisys.migrate.done:' + (DATA.old ? DATA.old.host : '') + '>' + (DATA.new ? DATA.new.host : '');
+var done = {};
+try { done = JSON.parse(localStorage.getItem(storeKey) || '{}') || {}; } catch (e) { done = {}; }
+function isDone(row) { return !!done[row.matchKey]; }
+function setDone(row, on) {
+  if (on) done[row.matchKey] = 1; else delete done[row.matchKey];
+  try { localStorage.setItem(storeKey, JSON.stringify(done)); } catch (e) { /* 隐私模式：仅本次有效 */ }
+}
+
+var state = { status: null, category: '', query: '', todoOnly: false, sort: 'status', desc: false };
+var tableHost = el('div');
+var searchBox = null;
+
+// ---------- 机器卡片 ----------
+function machineTable(m, other) {
+  var t = el('table');
+  function row(label, value, otherValue) {
+    var tr = el('tr');
+    if (other && value !== '—' && value !== otherValue) tr.className = 'diff';
+    tr.appendChild(el('td', null, label));
+    tr.appendChild(el('td', null, value));
+    t.appendChild(tr);
+  }
+  var drives = '', i, d;
+  for (i = 0; i < (m.drives || []).length; i++) {
+    d = m.drives[i];
+    drives += (i ? '　' : '') + d.root + ' ' + fmtGb(d.totalBytes) + '（可用 ' + fmtGb(d.freeBytes) + '）';
+  }
+  var otherDrives = '';
+  for (i = 0; i < ((other && other.drives) || []).length; i++) {
+    d = other.drives[i];
+    otherDrives += (i ? '　' : '') + d.root + ' ' + fmtGb(d.totalBytes) + '（可用 ' + fmtGb(d.freeBytes) + '）';
+  }
+  row('操作系统', m.osCaption ? m.osCaption + '　' + (m.osVersion || '') : '—',
+      other ? (other.osCaption ? other.osCaption + '　' + (other.osVersion || '') : '—') : null);
+  row('整机型号', m.model || '—', other ? (other.model || '—') : null);
+  row('处理器', m.cpu || '—', other ? (other.cpu || '—') : null);
+  row('内存', fmtBytes(m.ramBytes), other ? fmtBytes(other.ramBytes) : null);
+  row('磁盘', drives || '—', other ? (otherDrives || '—') : null);
+  return t;
+}
+function machineCard(side, other) {
+  var box = el('div', 'machine');
+  var head = el('div');
+  head.appendChild(el('span', 'tag', side.label || '电脑'));
+  head.appendChild(el('span', 'host', side.host || '（未知主机）'));
+  if (side.live) head.appendChild(el('span', 'note', '　本机实时扫描'));
+  box.appendChild(head);
+  box.appendChild(el('div', 'note', '清单：' + (side.generatedAt || '—') + '　·　' + (side.total || 0) + ' 项'));
+  box.appendChild(machineTable(side.machine || {}, other ? (other.machine || {}) : null));
+  return box;
+}
+function pageHead(title, subText) {
+  app.appendChild(el('h1', null, title));
+  app.appendChild(el('p', 'sub', subText));
+}
+
+
+// ---------- 迁移对比报表 ----------
+function sortValue(r, key) {
+  var o = r.old, n = r.new;
+  switch (key) {
+    case 'status': return STATUS_ORDER.indexOf(r.status);
+    case 'category': return r.categoryLabel || '';
+    case 'name': return (r.name || '').toLowerCase();
+    case 'oldVersion': return versionsText(o);
+    case 'newVersion': return versionsText(n);
+    case 'publisher': return (r.publisher || '').toLowerCase();
+    case 'oldBytes': return o ? (o.sizeBytes || 0) : 0;
+    case 'oldDate': return o ? (o.installDate || '') : '';
+  }
+  return 0;
+}
+function compare(a, b, key) {
+  var va = sortValue(a, key), vb = sortValue(b, key);
+  if (typeof va === 'number') return va - vb;
+  return va < vb ? -1 : va > vb ? 1 : 0;
+}
+function sortRows(rows) {
+  rows.sort(function (a, b) {
+    var c = compare(a, b, state.sort);
+    if (c === 0) c = compare(a, b, 'status');
+    if (c === 0) c = compare(a, b, 'name');
+    return state.desc ? -c : c;
+  });
+}
+function visibleCompareRows() {
+  var out = [], q = state.query, cat = state.category, st = state.status, i, r;
+  for (i = 0; i < DATA.rows.length; i++) {
+    r = DATA.rows[i];
+    if (st ? r.status !== st : r.status === 'SKIPPED') continue;
+    if (cat && r.category !== cat) continue;
+    if (state.todoOnly && (!ACTIONABLE[r.status] || isDone(r))) continue;
+    if (q && (r.name + ' ' + (r.publisher || '')).toLowerCase().indexOf(q) < 0) continue;
+    out.push(r);
+  }
+  sortRows(out);
+  return out;
+}
+var COMPARE_COLS = [
+  { key: '', label: '✓', cls: 'tight' },
+  { key: 'status', label: '状态' },
+  { key: 'category', label: '分类' },
+  { key: 'name', label: '名称 / 备注' },
+  { key: 'oldVersion', label: '旧机版本' },
+  { key: 'newVersion', label: '新机版本' },
+  { key: 'publisher', label: '发布者' },
+  { key: 'oldBytes', label: '旧机体积', num: true },
+  { key: 'oldDate', label: '旧机安装日期' }
+];
+function renderCompareTable() {
+  while (tableHost.firstChild) tableHost.removeChild(tableHost.firstChild);
+  var rows = visibleCompareRows();
+  if (!rows.length) {
+    tableHost.appendChild(el('div', 'empty', '没有符合筛选条件的项。'));
+    return;
+  }
+  var t = el('table', 'grid'), thead = el('thead'), hr = el('tr'), i;
+  for (i = 0; i < COMPARE_COLS.length; i++) (function (c) {
+    var th = el('th', (c.num ? 'num' : '') + (c.key ? '' : ' nosort'), c.label);
+    if (c.key) {
+      if (state.sort === c.key) th.textContent = c.label + (state.desc ? ' ▾' : ' ▴');
+      th.onclick = function () {
+        state.desc = (state.sort === c.key) ? !state.desc : (c.key === 'oldBytes');
+        state.sort = c.key;
+        renderCompareTable();
+      };
+    }
+    hr.appendChild(th);
+  })(COMPARE_COLS[i]);
+  thead.appendChild(hr);
+  t.appendChild(thead);
+  var tbody = el('tbody');
+  for (i = 0; i < rows.length; i++) tbody.appendChild(compareRow(rows[i]));
+  t.appendChild(tbody);
+  tableHost.appendChild(el('div', 'note', '显示 ' + rows.length + ' 项'));
+  tableHost.appendChild(t);
+}
+function compareRow(r) {
+  var tr = el('tr'), o = r.old, n = r.new, td, i;
+  // ✓
+  td = el('td', 'tight');
+  if (ACTIONABLE[r.status]) {
+    var cb = el('input');
+    cb.type = 'checkbox';
+    cb.checked = isDone(r);
+    cb.title = '已在新电脑上处理';
+    cb.onchange = function () {
+      setDone(r, this.checked);
+      this.parentNode.parentNode.className = this.checked ? 'done' : '';
+    };
+    td.appendChild(cb);
+  }
+  if (isDone(r)) tr.className = 'done';
+  tr.appendChild(td);
+  // 状态
+  td = el('td');
+  td.appendChild(el('span', 'badge ' + STATUS[r.status].cls, STATUS[r.status].label));
+  tr.appendChild(td);
+  tr.appendChild(el('td', 'cat', r.categoryLabel || r.category || ''));
+  // 名称 / 备注
+  td = el('td');
+  td.appendChild(el('div', 'name', r.name || r.matchKey));
+  var url = safeUrl(o && o.url);
+  if (url) {
+    var a = el('a', null, '官网');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    td.appendChild(a);
+  }
+  if (o && o.location) td.appendChild(el('div', 'path', o.location));
+  if (r.note) td.appendChild(el('div', 'note' + (r.noteWarn ? ' warn' : ''), r.note));
+  tr.appendChild(td);
+  tr.appendChild(el('td', 'mono', versionsText(o)));
+  tr.appendChild(el('td', 'mono', versionsText(n)));
+  tr.appendChild(el('td', null, r.publisher || ''));
+  td = el('td', 'num', o ? sizeText(o.sizeBytes, o.sizeSource) : '');
+  tr.appendChild(td);
+  tr.appendChild(el('td', null, (o && o.installDate) || ''));
+  return tr;
+}
+function csvCell(s) {
+  s = String(s === undefined || s === null ? '' : s);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function exportCsv() {
+  var lines = [['状态', '分类', '名称', '旧机版本', '新机版本', '发布者', '旧机体积(MB)', '旧机安装日期', '备注', '官网', '已处理']];
+  var rows = [];
+  var i, r;
+  for (i = 0; i < DATA.rows.length; i++) if (ACTIONABLE[DATA.rows[i].status]) rows.push(DATA.rows[i]);
+  sortRows(rows);
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i];
+    lines.push([STATUS[r.status].label, r.categoryLabel, r.name, versionsText(r.old), versionsText(r.new),
+      r.publisher || '', r.old ? Math.round((r.old.sizeBytes || 0) / 1048576) : '',
+      (r.old && r.old.installDate) || '', r.note || '', safeUrl(r.old && r.old.url), isDone(r) ? '是' : '']);
+  }
+  var text = '\uFEFF' + lines.map(function (l) { return l.map(csvCell).join(','); }).join('\r\n');
+  var blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  var a = el('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'MiniSys-迁移待办-' + (DATA.old.host || 'old') + '-to-' + (DATA.new.host || 'new') + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+function renderCompare() {
+  document.title = '换机迁移核对报告 ' + (DATA.old.host || '') + ' → ' + (DATA.new.host || '');
+  pageHead('换机迁移核对报告', '生成于 ' + DATA.generatedAt + '　·　' + DATA.tool + '　·　逐项核对结果见下表，点状态或分类可筛选');
+  var machines = el('div', 'machines');
+  machines.appendChild(machineCard(DATA.old, DATA.new));
+  machines.appendChild(machineCard(DATA.new, DATA.old));
+  app.appendChild(machines);
+
+  // KPI：状态筛选条
+  var chips = el('div', 'chips'), i;
+  chips.appendChild(el('span', 'note', '核对结果（点击筛选）：'));
+  for (i = 0; i < STATUS_ORDER.length; i++) (function (key) {
+    var n = DATA.summary[key.toLowerCase()] || 0;
+    if (!n) return;
+    var b = el('button', 'chip ' + STATUS[key].cls + (state.status === key ? ' on' : ''));
+    b.title = STATUS[key].help;
+    b.appendChild(el('b', null, n));
+    b.appendChild(document.createTextNode(STATUS[key].label));
+    b.onclick = function () { state.status = (state.status === key ? null : key); render(); };
+    chips.appendChild(b);
+  })(STATUS_ORDER[i]);
+  app.appendChild(chips);
+
+  // 分类分布：one compact tile per category — the per-item table is what the
+  // user came for, so this must not push it below the fold.
+  var cats = DATA.summary.byCategory || [];
+  if (cats.length) {
+    var CAT_CLS = { missing: 'miss', partial: 'miss', version: 'ver', extra: 'extra' };
+    var CAT_PARTS = [['missing', '缺失'], ['partial', '部分缺失'], ['version', '版本不同'], ['extra', '新增']];
+    var catCard = el('div', 'card');
+    catCard.appendChild(el('h2', null, '按分类看差异'));
+    var grid = el('div', 'catgrid');
+    var tot = { old: 0, new: 0, matched: 0, version: 0, partial: 0, missing: 0, extra: 0 };
+    cats.forEach(function (cat) {
+      for (var k in tot) tot[k] += cat[k] || 0;
+      var tile = el('div', 'cattile' + (state.category === cat.id ? ' on' : ''));
+      tile.title = '点击只看这个分类';
+      tile.onclick = function () {
+        state.category = (state.category === cat.id ? '' : cat.id);
+        render();
+      };
+      var head = el('div');
+      head.appendChild(el('span', 't', cat.label));
+      head.appendChild(el('span', 'd', '　' + (cat.old || 0) + ' → ' + (cat.new || 0)));
+      tile.appendChild(head);
+      var line = el('div', 'd'), n = 0;
+      CAT_PARTS.forEach(function (part) {
+        var v = cat[part[0]] || 0;
+        if (!v) return;
+        if (n++) line.appendChild(document.createTextNode(' · '));
+        line.appendChild(el('span', CAT_CLS[part[0]], part[1] + ' ' + v));
+      });
+      if (!n) line.textContent = '全部一致';
+      tile.appendChild(line);
+      grid.appendChild(tile);
+    });
+    catCard.appendChild(grid);
+    catCard.appendChild(el('p', 'note', '合计：旧电脑 ' + tot.old + ' 项 → 新电脑 ' + tot.new + ' 项；一致 ' +
+      tot.matched + '，缺失 ' + tot.missing + '，部分缺失 ' + tot.partial + '，版本不同 ' + tot.version +
+      '，新增 ' + tot.extra + '。点分类可筛选'));
+    app.appendChild(catCard);
+  }
+
+  // 筛选控件
+  var controls = el('div', 'controls');
+  searchBox = el('input');
+  searchBox.type = 'search';
+  searchBox.placeholder = '搜索名称 / 发布者';
+  searchBox.value = state.query;
+  searchBox.oninput = function () { state.query = this.value.toLowerCase(); renderCompareTable(); };
+  var catSel = el('select');
+  catSel.appendChild(new Option('全部分类', ''));
+  cats.forEach(function (cat) { catSel.appendChild(new Option(cat.label, cat.id)); });
+  catSel.value = state.category;
+  catSel.onchange = function () { state.category = this.value; renderCompareTable(); };
+  var todoLabel = el('label'), todo = el('input');
+  todo.type = 'checkbox';
+  todo.checked = state.todoOnly;
+  todo.onchange = function () { state.todoOnly = this.checked; renderCompareTable(); };
+  todoLabel.appendChild(todo);
+  todoLabel.appendChild(document.createTextNode(' 只看未处理'));
+  var exportBtn = el('button', 'btn primary', '导出待办清单（CSV）');
+  exportBtn.onclick = exportCsv;
+  controls.appendChild(searchBox);
+  controls.appendChild(catSel);
+  controls.appendChild(todoLabel);
+  controls.appendChild(el('span', 'note', '勾选“✓”表示已在新电脑上安装到位，记录保存在本浏览器'));
+  controls.appendChild(exportBtn);
+  app.appendChild(controls);
+  app.appendChild(tableHost);
+  renderCompareTable();
+  app.appendChild(el('p', 'foot', '状态口径：缺失 = 旧机有新机无；部分缺失 = 多版本只装了一部分；版本不同 = 两边版本号不一致；新增 = 仅新机有。系统自带应用与更新补丁默认不参与核对。'));
+}
+
+
+// ---------- 单机清单报表 ----------
+var INV_COLS = [
+  { key: 'categoryLabel', label: '分类' },
+  { key: 'name', label: '名称' },
+  { key: 'version', label: '版本' },
+  { key: 'publisher', label: '发布者' },
+  { key: 'sizeBytes', label: '大小', num: true },
+  { key: 'installDate', label: '安装日期' },
+  { key: 'source', label: '来源' },
+  { key: 'location', label: '安装位置' }
+];
+function invSortValue(e, key) {
+  var v = e[key];
+  if (key === 'source') v = sourceText(e.sources);
+  if (key === 'categoryLabel') v = e.categoryLabel || '';
+  return (typeof v === 'number') ? v : String(v === undefined || v === null ? '' : v).toLowerCase();
+}
+function visibleInventoryRows() {
+  var out = [], q = state.query, cat = state.category, i, e;
+  for (i = 0; i < DATA.entries.length; i++) {
+    e = DATA.entries[i];
+    if (cat && e.category !== cat) continue;
+    if (q && (e.name + ' ' + (e.publisher || '') + ' ' + (e.location || '')).toLowerCase().indexOf(q) < 0) continue;
+    out.push(e);
+  }
+  out.sort(function (a, b) {
+    var va = invSortValue(a, state.sort), vb = invSortValue(b, state.sort), c;
+    c = (typeof va === 'number') ? va - vb : (va < vb ? -1 : va > vb ? 1 : 0);
+    if (c === 0) c = invSortValue(a, 'name') < invSortValue(b, 'name') ? -1 : (invSortValue(a, 'name') > invSortValue(b, 'name') ? 1 : 0);
+    return state.desc ? -c : c;
+  });
+  return out;
+}
+function renderInventoryTable() {
+  while (tableHost.firstChild) tableHost.removeChild(tableHost.firstChild);
+  var rows = visibleInventoryRows();
+  if (!rows.length) { tableHost.appendChild(el('div', 'empty', '没有符合筛选条件的项。')); return; }
+  var t = el('table', 'grid'), thead = el('thead'), hr = el('tr'), i;
+  for (i = 0; i < INV_COLS.length; i++) (function (c) {
+    var th = el('th', c.num ? 'num' : '', c.label);
+    if (state.sort === c.key) th.textContent = c.label + (state.desc ? ' ▾' : ' ▴');
+    th.onclick = function () {
+      state.desc = (state.sort === c.key) ? !state.desc : (c.key === 'sizeBytes');
+      state.sort = c.key;
+      renderInventoryTable();
+    };
+    hr.appendChild(th);
+  })(INV_COLS[i]);
+  thead.appendChild(hr);
+  t.appendChild(thead);
+  var tbody = el('tbody');
+  for (i = 0; i < rows.length; i++) {
+    var e = rows[i], tr = el('tr'), td;
+    tr.appendChild(el('td', 'cat', e.categoryLabel || e.category || ''));
+    td = el('td');
+    td.appendChild(el('div', 'name', e.name));
+    var flags = [];
+    if (e.isInbox) flags.push('系统自带');
+    if (e.isUpdate) flags.push('更新');
+    if (e.isJunction) flags.push('已迁移（Junction）');
+    if (flags.length) td.appendChild(el('div', 'note', flags.join(' · ')));
+    tr.appendChild(td);
+    tr.appendChild(el('td', 'mono nowrap', e.version || '—'));
+    tr.appendChild(el('td', null, e.publisher || ''));
+    tr.appendChild(el('td', 'num', sizeText(e.sizeBytes, e.sizeSource)));
+    tr.appendChild(el('td', 'nowrap', e.installDate || ''));
+    tr.appendChild(el('td', null, sourceText(e.sources)));
+    tr.appendChild(el('td', 'path', e.location || ''));
+    tbody.appendChild(tr);
+  }
+  t.appendChild(tbody);
+  tableHost.appendChild(el('div', 'note', '显示 ' + rows.length + ' 项'));
+  tableHost.appendChild(t);
+}
+function renderInventory() {
+  var m = DATA.machine || {};
+  document.title = '已安装软件分析报告 ' + (m.host || '');
+  pageHead('已安装软件分析报告', (m.host || '') + '　·　生成于 ' + DATA.generatedAt + '　·　' + DATA.tool);
+  var machines = el('div', 'machines');
+  var side = { label: '本机', host: m.host || '', generatedAt: DATA.generatedAt, total: DATA.summary.total };
+  side.machine = m;
+  machines.appendChild(machineCard(side, null));
+  app.appendChild(machines);
+
+  var s = DATA.summary, kpis = el('div', 'kpis');
+  function kpi(value, label, warn) {
+    var box = el('div', 'kpi' + (warn ? ' warn' : ''));
+    box.appendChild(el('div', 'v', value));
+    box.appendChild(el('div', 'l', label));
+    kpis.appendChild(box);
+  }
+  kpi(s.total, '已安装软件（项）');
+  kpi(fmtBytes(s.totalBytes), '体积合计（≈ 为估算，其余为实测）');
+  kpi((s.arp || 0) + ' / ' + (s.appx || 0), '传统程序 / 商店应用');
+  kpi(s.uncategorized || 0, '未分类（在软件清单页右键归类）', (s.uncategorized || 0) > 0);
+  app.appendChild(kpis);
+
+  var cats = s.byCategory || [];
+  var grid = el('div', 'machines');
+  var catCard = el('div', 'card'), pubCard = el('div', 'card');
+  catCard.style.flex = pubCard.style.flex = '1 1 380px';
+  catCard.appendChild(el('h2', null, '分类分布'));
+  pubCard.appendChild(el('h2', null, '发布者 Top'));
+  var max = 1, i;
+  for (i = 0; i < cats.length; i++) if (cats[i].count > max) max = cats[i].count;
+  var bars = el('ul', 'bars');
+  cats.forEach(function (cat) {
+    var li = el('li'), link = el('a', null, cat.label);
+    link.href = '#';
+    link.onclick = function (ev) { ev.preventDefault(); state.category = (state.category === cat.id ? '' : cat.id); render(); };
+    li.appendChild(link);
+    var track = el('div', 'track'), fill = el('div', 'fill');
+    fill.style.width = Math.round(cat.count * 100 / max) + '%';
+    track.appendChild(fill);
+    li.appendChild(track);
+    li.appendChild(el('span', 'num', cat.count + ' 项'));
+    li.appendChild(el('span', 'num', fmtBytes(cat.bytes)));
+    bars.appendChild(li);
+  });
+  catCard.appendChild(bars);
+  var pubs = s.topPublishers || [], pt = el('table', 'grid');
+  var pthead = el('thead'), phr = el('tr');
+  ['发布者', '项数', '体积'].forEach(function (h, idx) { phr.appendChild(el('th', idx ? 'num' : 'nosort', h)); });
+  pthead.appendChild(phr);
+  pt.appendChild(pthead);
+  var ptbody = el('tbody');
+  pubs.forEach(function (p) {
+    var tr = el('tr');
+    tr.appendChild(el('td', null, p.label || '（未登记）'));
+    tr.appendChild(el('td', 'num', p.count));
+    tr.appendChild(el('td', 'num', fmtBytes(p.bytes)));
+    ptbody.appendChild(tr);
+  });
+  pt.appendChild(ptbody);
+  pubCard.appendChild(pt);
+  grid.appendChild(catCard);
+  grid.appendChild(pubCard);
+  app.appendChild(grid);
+
+  var controls = el('div', 'controls');
+  searchBox = el('input');
+  searchBox.type = 'search';
+  searchBox.placeholder = '搜索名称 / 发布者 / 安装位置';
+  searchBox.value = state.query;
+  searchBox.oninput = function () { state.query = this.value.toLowerCase(); renderInventoryTable(); };
+  var catSel = el('select');
+  catSel.appendChild(new Option('全部分类', ''));
+  cats.forEach(function (cat) { catSel.appendChild(new Option(cat.label, cat.id)); });
+  catSel.value = state.category;
+  catSel.onchange = function () { state.category = this.value; renderInventoryTable(); };
+  controls.appendChild(searchBox);
+  controls.appendChild(catSel);
+  controls.appendChild(el('span', 'note', '“≈”表示体积来自注册表登记的估算值，其余为磁盘实测'));
+  app.appendChild(controls);
+  app.appendChild(tableHost);
+  renderInventoryTable();
+  app.appendChild(el('p', 'foot', '清单来源：注册表 Uninstall 项（64 位 / 32 位 / 当前用户）与当前用户的商店应用（MSIX）。隐藏的系统组件未计入。'));
+}
+
+function render() {
+  while (app.firstChild) app.removeChild(app.firstChild);
+  if (DATA.kind === 'compare') renderCompare(); else renderInventory();
+}
+render();
+})();
+</script>
+</body>
+</html>
+

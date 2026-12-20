@@ -161,6 +161,26 @@ UiHandles CreateControls(HWND parent, HINSTANCE inst) {
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
         0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_BTN_SETTINGS), inst, nullptr);
 
+    // ---- v2.29: 软件清单 page (shown only while that tab is active) ----
+    // The summary strip is an owner-drawn STATIC, like the info card
+    // (MainWindow's WM_DRAWITEM calls dashboard::Draw); SS_NOTIFY turns
+    // clicks into STN_CLICKED so a tile / bar can act as a filter.
+    h.dash = CreateWindowExW(0, L"STATIC", L"",
+        WS_CHILD | SS_OWNERDRAW | SS_NOTIFY | SS_NOPREFIX,
+        0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_LABEL_DASH), inst, nullptr);
+    h.swExportJson = CreateWindowExW(0, L"BUTTON", L"导出清单 JSON…",
+        WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+        0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_BTN_SW_EXPORT_JSON), inst, nullptr);
+    h.swExportHtml = CreateWindowExW(0, L"BUTTON", L"导出报表 HTML…",
+        WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+        0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_BTN_SW_EXPORT_HTML), inst, nullptr);
+    h.swCompare = CreateWindowExW(0, L"BUTTON", L"迁移对比…",
+        WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+        0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_BTN_SW_COMPARE), inst, nullptr);
+    h.swCategory = CreateWindowExW(0, L"BUTTON", L"分类 ▾",
+        WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+        0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_BTN_SW_CATEGORY), inst, nullptr);
+
     // Use the default GUI font (Segoe UI) for all controls.
     HFONT font = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
     NONCLIENTMETRICSW ncm{ sizeof(ncm) };
@@ -173,7 +193,9 @@ UiHandles CreateControls(HWND parent, HINSTANCE inst) {
                       h.lblFileType, h.editFileType,
                       h.btnDrives,
                       h.lblSearch, h.editSearch, h.chkMatchPath,
-                      h.btnQuickFilter, h.tree, h.about, h.settings }) {
+                      h.btnQuickFilter, h.tree, h.about, h.settings,
+                      h.dash, h.swExportJson, h.swExportHtml, h.swCompare,
+                      h.swCategory }) {
         SendMessageW(ctl, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
     }
 

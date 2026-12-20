@@ -1,9 +1,9 @@
 ---
 name: minisys-cleanup
-description: 用 MiniSys CLI 执行磁盘清理任务（扫描 → AI 评估 → 受控永久删除）。当用户要求清理磁盘、清理 C 盘、释放空间、删除垃圾/临时/缓存文件、清理开发缓存（npm/pip/Maven 等）、找大文件或重复文件，或提到 MiniSys、磁盘又满了时使用——即使用户没有明说"清理"二字。
+description: 用 MiniSys CLI 做磁盘清理与软件盘点。清理：扫描 → AI 评估 → 受控永久删除；盘点：已安装软件清单、分类、报表，以及换电脑时新旧电脑软件逐项核对。当用户要求清理磁盘、清理 C 盘、释放空间、删除垃圾/临时/缓存文件、清理开发缓存（npm/pip/Maven 等）、找大文件或重复文件；或要列出/导出本机装了哪些软件、出软件清单或分类报表、换电脑、迁移到新电脑、核对新旧电脑软件差异、问"新电脑上软件装齐了没"；或提到 MiniSys、磁盘又满了时使用——即使用户没有明说"清理"或"清单"二字。
 ---
 
-# MiniSys 磁盘清理（CLI 中间件）
+# MiniSys 磁盘清理与软件盘点（CLI 中间件）
 
 本机装有 MiniSys（磁盘清理中间件）。你的职责是**评估哪些可删**；
 **执行与安全闸归 CLI**——所有删除不可逆，且只删除"扫描缓存中出现过、
@@ -15,12 +15,15 @@ CLI 直接删文件：CLI 路径有逐项复验、重复文件保护、审计日
 （下文简称 `minisys`；若不存在，向用户说明需先构建仓库）。CLI 输出为
 UTF-8，建议重定向到文件再读。完整契约：仓库 `docs/AI-INTERFACE.md`。
 
+本 skill 有两件事：**清理**（会删文件，走下面的七步回路）和**软件盘点 /
+换电脑核对**（只读，见「软件盘点与换电脑核对」一节）。先分清用户要哪一件。
+
 ## 标准回路（每次清理都走完整七步）
 
 ```powershell
 # 1) 现状
 minisys status
-# 2) 刷新缓存（全部四页；或 --tab junk|largefiles|apps|foldertree 单页）
+# 2) 刷新缓存（全部五页，含软件清单；或 --tab junk|largefiles|apps|foldertree|software 单页）
 minisys scan
 #    定向查找也可进缓存（支持 folder:/file:/ext: 过滤词与通配符）：
 minisys search "ext:iso" --path
@@ -32,7 +35,9 @@ JSON：`path`/`sizeBytes`/`risk`/`recommended`/`ruleId`/`groupKey`）。
    - `risk=cautious`（含 Maven/NuGet/Gradle/Cargo 仓库——可能含本地私有
      构件）必须单独列表让用户逐类确认；
    - `risk=info` 或 `strategy=delegate` 一律不进请求（系统组件走系统命令，
-     由用户在 GUI 决定）；
+     由用户在 GUI 决定）。`results-software.jsonl`（软件清单）整份都是
+     `risk=info`：它的 `path` 是软件的安装目录，不是可删的东西，CLI 也会
+     拒绝；
    - `groupKey` 非空的是同哈希重复组：即使整组可删，也**保留 mtime 最新的
      一份不写进请求**（工具也会强制保留，主动遵守省得裁决被扣）。
 
@@ -142,18 +147,88 @@ HTML 报表导出的 request 同样适用此通道。
 - **禁止**：VS 安装包缓存（`ProgramData\Microsoft\VisualStudio\Packages`）、
   `C:\Windows\Installer`、注册表、`~/.cargo` 本体——官方明确不可删。
 
+## 软件盘点与换电脑核对（v2.29，只读）
+
+两个命令：`inventory`（本机装了什么）和 `compare`（新旧电脑差什么）。
+它们只读注册表和软件包列表、写报表文件，不删任何东西、不写共享缓存，
+所以 GUI 开着也能跑。报表是自包含的单个 HTML，拷到没装 MiniSys 的电脑上
+也能直接打开。
+
+### A. 用户要看本机装了哪些软件 / 要一份清单或报表
+
+```powershell
+minisys inventory                      # 清单 JSON + 分析报表 HTML，默认写到桌面
+minisys inventory --out 清单.json --html 报表.html --open   # 指定路径并打开报表
+minisys inventory --all                # 连隐藏组件（SystemComponent）一起列
+```
+
+- 读输出的「共 N 项 / 体积（注册表 x，商店应用 y，未分类 z）」一行给摘要；
+  要分类明细就读 JSON 的 `summary.byCategory` 和 `entries[]`。
+- 未分类的条目（`category = "other"`）在对话里列出来，告诉用户可以在
+  MiniSys 界面「软件清单」页右键「归类为」，分类会记在
+  `%LOCALAPPDATA%\MiniSys\software-categories.json`，以后每次扫描都生效。
+- 体积带「估算」口径：注册表 `EstimatedSize` 是安装器自报的，报表里用 `≈` 标出。
+
+### B. 用户要换电脑 / 核对新旧电脑的软件
+
+```powershell
+# ① 旧电脑上（或现在这台）：出清单——这个 JSON 就是要带走的文件
+minisys inventory
+#    → 桌面 MiniSys-清单-<主机名>-<时间>.json（连同 MiniSys.exe 一起拷走）
+
+# ② 新电脑上：拿旧清单和本机比
+minisys compare "MiniSys-清单-OLD-PC-20261218-090000.json"
+#    → 桌面 MiniSys-迁移核对-<旧主机名>-to-<新主机名>-<时间>.html
+#    → 控制台同时列出缺失项；退出码 2 表示还有缺失（这是结果，不是出错）
+
+# ③ 装完软件后再跑一次 ②，缺失应归零（退出码 0）
+```
+
+两边都是文件也行：`minisys compare 旧.json 新.json`；要机器可读就加
+`--json 结果.json`；`--include-inbox` / `--include-updates` 把系统自带应用
+和更新补丁也纳入核对（默认跳过，它们不是用户的活）。
+
+新电脑的前提：`MiniSys.exe` 免安装，但它动态链接 VC++ 运行库。全新系统
+报「找不到 VCRUNTIME140.dll」时，先装微软 VC++ 运行库（x64）——官方永久
+链接 `https://aka.ms/vc14/vc_redist.x64.exe`。不要去第三方下载站找 DLL。
+
+`compare` 的结果怎么读、怎么汇报（报表已由 CLI 生成，不必再用
+`report_html.py` 重做）：
+
+| status | 含义 | 汇报时的处理 |
+|---|---|---|
+| `MISSING` | 旧机有、新机没有 | **要装**。逐项列出：名称、分类、旧机版本 |
+| `PARTIAL` | 新机少了其中某个版本 | **按 note 补装** |
+| `VERSION` | 版本不同；`noteWarn=true` 的要看一眼（新机更旧 / 写法不同 / 没登记版本号） | 列 `noteWarn=true` 的，其余给个数 |
+| `EXTRA` | 新机多出来的 | 一般是新机预装，给个数即可 |
+| `MATCHED` / `SKIPPED` | 一致 / 不参与核对 | 给个数 |
+
+- 行数多时对话里只列 `MISSING` + `PARTIAL`（最多 30 行），其余给汇总表
+  （一致 / 版本不同 / 部分缺失 / 缺失 / 新增 / 不参与核对 各多少项），并
+  给报表路径——用户要能离开对话慢慢核对。
+- note 里写「Junction，实际在 …」的缺失项要单独提醒：软件重装后数据不会
+  自己回来，旧机的那个目录要单独拷。
+- 用户想批量装回去时，可以按缺失清单给出 `winget install` 建议逐项确认；
+  `winget export` / `winget import` 是互补手段（它只认自己的软件源，
+  MiniSys 核对的是注册表里实际登记了什么）。**装软件属于改动系统的操作，
+  先列出要装的清单，等用户确认，不要自行执行安装命令。**
+- 有一对「缺失 + 新增」名称几乎一样时，多半是同一软件两台电脑的登记名
+  写法不同，按同一个软件处理并在汇报里说明。
+
 ## 退出码与常见情况
 
 | 码 | 含义 | 处理 |
 |---|---|---|
-| 3 | GUI 实例正在运行 | 让用户关掉，或 scan/search 加 `-takeover` 自动接管 |
+| 1 | 用法或文件错误（v2.29 起打错参数、`compare` 没给清单也算，不再返回 0） | 读 help 输出，修正参数；**不要当成成功**。只有明确执行 `help` 才返回 0 |
+| 2 | `delete`：有 FAILED；`compare`：有缺失或部分缺失 | delete 读报告逐项解释，别整体重试；compare 是正常结果，按报表列出待装软件 |
+| 3 | GUI 实例正在运行（scan / search / delete） | 让用户关掉，或 scan/search 加 `-takeover` 自动接管；`inventory` / `compare` 不受影响 |
 | 4 | 缓存为空 | 先 `minisys scan` |
-| 2 | 有 FAILED | 读报告逐项解释，别整体重试 |
 
 ## 汇报与报表纪律
 
 - 评估/审核结果**必须落成文件**（桌面 `*.html` 报表；无 HTML 环境退化
   为 `*.md`）并在对话中给摘要——用户要能离开对话慢慢看。
+  `inventory` / `compare` 的报表由 CLI 直接写到桌面，给路径即可。
 - 灰色禁选行 = 系统保护区 / 产物 / 含产物整目录；这些行连"用户点名"
   也应先解释风险再由用户坚持。
 - 报表编号在用户确认前保持稳定（不要中途重新排序换号）。
@@ -164,4 +239,5 @@ HTML 报表导出的 request 同样适用此通道。
 
 执行后用表格汇报：路径 | 大小 | risk | 裁决（DELETED/SKIPPED_*），末行给
 总量（"共释放 X，跳过 Y"）。评估阶段给分类汇总（"安全缓存 A GB /
-需确认 B GB"），不要贴上千行原始 JSON。
+需确认 B GB"），不要贴上千行原始 JSON。软件盘点和迁移核对用「状态 |
+数量」汇总表加缺失清单，不要贴整个 JSON。

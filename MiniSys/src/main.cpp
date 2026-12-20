@@ -6,8 +6,12 @@
 #include "core/FolderTreeScanner.h"
 #include "core/JunkScanner.h"
 #include "core/LargeFileScanner.h"
+#include "core/ReportHtml.h"
 #include "core/Scope.h"
 #include "core/SessionService.h"
+#include "core/SoftwareCompare.h"
+#include "core/SoftwareInventory.h"
+#include "core/SoftwareScanner.h"
 #include "core/TabId.h"
 #include "core/VolumeIndex.h"
 #include "platform/CrashDump.h"
@@ -20,10 +24,13 @@
 #include <windows.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <fcntl.h>
 #include <io.h>
 
+#include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <thread>
@@ -98,6 +105,7 @@ std::unique_ptr<minisys::Scanner> MakeScannerFor(minisys::TabId tab) {
         case minisys::TabId::LargeFiles: return std::make_unique<minisys::LargeFileScanner>();
         case minisys::TabId::Apps:       return std::make_unique<minisys::AppScanner>();
         case minisys::TabId::FolderTree: return std::make_unique<minisys::FolderTreeScanner>();
+        case minisys::TabId::Software:   return std::make_unique<minisys::SoftwareScanner>();
         default:                         return nullptr;
     }
 }
@@ -108,6 +116,7 @@ const wchar_t* TabLabel(minisys::TabId tab) {
         case minisys::TabId::LargeFiles: return L"大文件/去重";
         case minisys::TabId::Apps:       return L"应用迁移";
         case minisys::TabId::FolderTree: return L"文件夹分析";
+        case minisys::TabId::Software:   return L"软件清单";
         default:                         return L"?";
     }
 }
@@ -157,6 +166,7 @@ int CmdScan(const minisys::cli::Command& c) {
         const minisys::TabId kAll[] = { minisys::TabId::Junk,
                                         minisys::TabId::LargeFiles,
                                         minisys::TabId::Apps,
+                                        minisys::TabId::Software,
                                         minisys::TabId::FolderTree };
         for (auto t : kAll) {
             rc = RunOneScanTab(svc, t);
@@ -231,6 +241,212 @@ int CmdDelete(const minisys::cli::Command& c) {
     return rc;
 }
 
+// ---- v2.29: software inventory / migration compare -----------------------------
+// Read-only (docs/DESIGN-v2.29-software-inventory.md): the registry and the
+// package list are read, report files are written, nothing else is touched.
+// Both bypass the SessionService worker — no shared caches — so they run
+// next to a live GUI instance. Default file names / places:
+// SoftwareInventory::DefaultReportPath.
+
+bool OpenInBrowser(const std::filesystem::path& html) {
+    return reinterpret_cast<intptr_t>(ShellExecuteW(nullptr, L"open", html.c_str(), nullptr,
+                                                    nullptr, SW_SHOWNORMAL)) > 32;
+}
+
+// ReportHtml::WriteTo is a plain UTF-8 text writer — used for JSON too.
+bool WriteTextFile(const minisys::Json& j, const std::filesystem::path& file,
+                   std::wstring& error) {
+    return minisys::ReportHtml::WriteTo(file, minisys::WideToUtf8(j.Dump()), error);
+}
+
+// Where a written report can be found — the full path, whatever the user
+// typed ("--out 清单.json" is relative to the shell, not to the exe).
+std::wstring FullPathText(const std::filesystem::path& file) {
+    std::error_code ec;
+    const std::filesystem::path full = std::filesystem::absolute(file, ec);
+    return (ec || full.empty()) ? file.wstring() : full.wstring();
+}
+
+int CmdInventory(const minisys::cli::Command& c) {
+    using clock = std::chrono::steady_clock;
+    const auto t0 = clock::now();
+
+    minisys::InventoryConfig cfg;
+    cfg.includeHidden = c.includeHidden;
+    cfg.includeAppx = !c.noAppx;
+    cfg.toolVersion = MINISYS_VERSION_TITLE;
+    wprintf(L"[inventory] 正在读取已安装软件…\n");
+
+    std::wstring err;
+    std::atomic<bool> cancel(false);
+    const minisys::InventorySnapshot snap =
+        minisys::SoftwareInventory::Scan(cfg, cancel, nullptr, &err);
+    if (snap.entries.empty()) {
+        fwprintf(stderr, L"[inventory] 没有读到任何已安装软件%s%s\n",
+                 err.empty() ? L"" : L"：", err.c_str());
+        return 1;
+    }
+    // One source failing (PackageManager unavailable) is a partial inventory,
+    // not a failed one: say what is missing and go on.
+    if (!err.empty()) {
+        fwprintf(stderr, L"[inventory] 提示：%s，清单不含这一来源。\n", err.c_str());
+    }
+
+    const std::filesystem::path jsonFile =
+        c.outJson.empty()
+            ? minisys::SoftwareInventory::DefaultReportPath(
+                  L"清单-" + minisys::SoftwareInventory::FileSafeName(snap.machine.host), L".json")
+            : std::filesystem::path(c.outJson);
+    const std::filesystem::path htmlFile =
+        c.outHtml.empty()
+            ? minisys::SoftwareInventory::DefaultReportPath(
+                  L"分析报表-" + minisys::SoftwareInventory::FileSafeName(snap.machine.host), L".html")
+            : std::filesystem::path(c.outHtml);
+
+    int rc = 0;
+    if (minisys::SoftwareInventory::SaveSnapshot(snap, jsonFile, err)) {
+        wprintf(L"[inventory] 清单: %s\n", FullPathText(jsonFile).c_str());
+    } else {
+        fwprintf(stderr, L"[inventory] %s\n", err.c_str());
+        rc = 1;
+    }
+    const std::string html =
+        minisys::ReportHtml::Render(minisys::SoftwareInventory::InventoryPageJson(snap));
+    if (minisys::ReportHtml::WriteTo(htmlFile, html, err)) {
+        wprintf(L"[inventory] 报表: %s\n", FullPathText(htmlFile).c_str());
+    } else {
+        fwprintf(stderr, L"[inventory] %s\n", err.c_str());
+        rc = 1;
+    }
+
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0);
+    wprintf(L"[inventory] 共 %zu 项 / %s（注册表 %zu，商店应用 %zu，未分类 %zu），用时 %lld ms%s\n",
+            snap.entries.size(), minisys::FormatSize(snap.totalBytes).c_str(),
+            snap.arpCount, snap.appxCount, snap.uncategorized,
+            static_cast<long long>(ms.count()), c.includeHidden ? L"，含隐藏组件" : L"");
+    if (rc == 0 && c.openReport && !OpenInBrowser(htmlFile)) {
+        fwprintf(stderr, L"[inventory] 无法用浏览器打开报表：%s\n", htmlFile.wstring().c_str());
+    }
+    return rc;
+}
+
+const wchar_t* StatusLabel(minisys::CompareStatus s) {
+    switch (s) {
+        case minisys::CompareStatus::Missing: return L"缺失";
+        case minisys::CompareStatus::Partial: return L"部分缺失";
+        case minisys::CompareStatus::Version: return L"版本不同";
+        case minisys::CompareStatus::Extra:   return L"新增";
+        case minisys::CompareStatus::Matched: return L"一致";
+        case minisys::CompareStatus::Skipped: return L"不参与核对";
+    }
+    return L"?";
+}
+
+// "3.12.10、3.13.7"; "" when a side registered no version.
+std::wstring VersionsText(const std::vector<std::wstring>& v) {
+    std::wstring out;
+    for (const auto& x : v) {
+        if (!out.empty()) out += L"、";
+        out += x;
+    }
+    return out;
+}
+
+int CmdCompare(const minisys::cli::Command& c) {
+    std::wstring err;
+    minisys::InventorySnapshot oldSnap;
+    if (!minisys::SoftwareInventory::LoadSnapshot(c.oldFile, oldSnap, err)) {
+        fwprintf(stderr, L"[compare] 读不了旧电脑清单：%s\n", err.c_str());
+        return 1;
+    }
+
+    // No new snapshot given: this PC is the new one, scanned on the spot.
+    const bool live = c.newFile.empty();
+    minisys::InventorySnapshot newSnap;
+    if (live) {
+        wprintf(L"[compare] 正在扫描本机（作为新电脑）…\n");
+        minisys::InventoryConfig cfg;
+        cfg.toolVersion = MINISYS_VERSION_TITLE;
+        std::atomic<bool> cancel(false);
+        newSnap = minisys::SoftwareInventory::Scan(cfg, cancel, nullptr, &err);
+        if (!err.empty()) {
+            fwprintf(stderr, L"[compare] 提示：%s，本次核对不含这一来源。\n", err.c_str());
+        }
+    } else if (!minisys::SoftwareInventory::LoadSnapshot(c.newFile, newSnap, err)) {
+        fwprintf(stderr, L"[compare] 读不了新电脑清单：%s\n", err.c_str());
+        return 1;
+    }
+
+    minisys::CompareOptions opt;
+    opt.includeInbox = c.includeInbox;
+    opt.includeUpdates = c.includeUpdates;
+    const minisys::CompareResult r =
+        minisys::SoftwareCompare::Compare(oldSnap, newSnap, opt, live);
+    const minisys::Json page = minisys::SoftwareCompare::ToJson(
+        r, MINISYS_VERSION_TITLE,
+        live ? newSnap.generatedAt : minisys::SoftwareInventory::TimestampNow());
+
+    int rc = 0;
+    if (!c.outJson.empty() && !WriteTextFile(page, c.outJson, err)) {
+        fwprintf(stderr, L"[compare] %s\n", err.c_str());
+        rc = 1;
+    }
+    const std::filesystem::path htmlFile =
+        c.outHtml.empty()
+            ? minisys::SoftwareInventory::DefaultReportPath(
+                  L"迁移核对-" + minisys::SoftwareInventory::FileSafeName(r.oldHost) + L"-to-" +
+                      minisys::SoftwareInventory::FileSafeName(r.newHost),
+                  L".html")
+            : std::filesystem::path(c.outHtml);
+    if (minisys::ReportHtml::WriteTo(htmlFile, minisys::ReportHtml::Render(page), err)) {
+        wprintf(L"[compare] 报表: %s\n", FullPathText(htmlFile).c_str());
+    } else {
+        fwprintf(stderr, L"[compare] %s\n", err.c_str());
+        rc = 1;
+    }
+
+    // What differs, for the terminal and for an agent that does not open the
+    // page. The page has every row.
+    wprintf(L"[compare] 旧电脑 %s（%zu 项）→ 新电脑 %s（%zu 项%s）\n",
+            r.oldHost.empty() ? L"（未知主机）" : r.oldHost.c_str(), r.oldTotal,
+            r.newHost.empty() ? L"（未知主机）" : r.newHost.c_str(), r.newTotal,
+            live ? L"，本机实时扫描" : L"");
+    wprintf(L"[compare] 一致 %zu · 版本不同 %zu · 部分缺失 %zu · 缺失 %zu · 新增 %zu · 不参与核对 %zu\n",
+            r.matched, r.version, r.partial, r.missing, r.extra, r.skipped);
+    constexpr size_t kMaxPrintedRows = 200;
+    size_t shown = 0, rest = 0;
+    for (const auto& row : r.rows) {
+        if (row.status != minisys::CompareStatus::Missing &&
+            row.status != minisys::CompareStatus::Partial &&
+            row.status != minisys::CompareStatus::Version) {
+            continue;
+        }
+        if (shown == kMaxPrintedRows) {
+            ++rest;
+            continue;
+        }
+        std::wstring line = minisys::FormatW(L"  [%s] %s（%s）", StatusLabel(row.status),
+                                             row.name.c_str(), row.categoryLabel.c_str());
+        if (!row.note.empty()) {
+            line += L"  " + row.note;
+        } else if (row.hasOld) {
+            line += L"  旧机 " + VersionsText(row.oldSide.versions);
+        }
+        wprintf(L"%s\n", line.c_str());
+        ++shown;
+    }
+    if (rest != 0) wprintf(L"  … 其余 %zu 项见报表\n", rest);
+
+    if (r.Actionable() != 0) {
+        wprintf(L"[compare] 还有 %zu 项需要在新电脑上处理。\n", r.Actionable());
+        rc = rc == 0 ? 2 : rc;
+    }
+    if (rc == 0 && c.openReport && !OpenInBrowser(htmlFile)) {
+        fwprintf(stderr, L"[compare] 无法用浏览器打开报表：%s\n", htmlFile.wstring().c_str());
+    }
+    return rc;
+}
+
 int CmdStatus() {
     minisys::DiskSpace ds{};
     std::wstring diskLine;
@@ -255,8 +471,13 @@ int RunCli(const minisys::cli::Command& c) {
         case Action::Search: return CmdSearch(c);
         case Action::Delete: return CmdDelete(c);
         case Action::Status: return CmdStatus();
+        case Action::Inventory: return CmdInventory(c);
+        case Action::Compare:   return CmdCompare(c);
         case Action::Help:   wprintf(L"%s\n", minisys::cli::Usage().c_str());
-                             return 0;
+                             // Asked for → 0. A usage error also lands here
+                             // (bad --tab, a compare with no snapshot): the
+                             // help text says "1 用法/文件错误" — mean it.
+                             return c.explicitHelp ? 0 : 1;
         case Action::Gui:    break;
     }
     return -1;   // caller launches the window
@@ -285,10 +506,12 @@ int APIENTRY wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR lpCmdLine, int nCmdShow)
                 COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
             minisys::InstallCrashHandler();
             minisys::Logger::Instance();
-            MS_LOG_INFO(L"MiniSys CLI: action=%d tab='%s' query='%s' delete='%s' dryRun=%d",
+            MS_LOG_INFO(L"MiniSys CLI: action=%d tab='%s' query='%s' delete='%s' dryRun=%d "
+                        L"old='%s' new='%s' outJson='%s' outHtml='%s'",
                         static_cast<int>(cmd.action), cmd.tab.c_str(),
                         cmd.query.c_str(), cmd.deleteFile.c_str(),
-                        cmd.dryRun ? 1 : 0);
+                        cmd.dryRun ? 1 : 0, cmd.oldFile.c_str(), cmd.newFile.c_str(),
+                        cmd.outJson.c_str(), cmd.outHtml.c_str());
             int rc = RunCli(cmd);
             if (rc >= 0) {
                 if (SUCCEEDED(hrCom)) CoUninitialize();

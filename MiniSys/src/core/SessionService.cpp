@@ -45,6 +45,7 @@ UINT DoneMessageFor(SessionService::TaskKind kind) {
         case SessionService::TaskKind::Verifying:  return WM_APP_VERIFY_DONE;
         case SessionService::TaskKind::Previewing: return WM_APP_PREVIEW_DONE;
         case SessionService::TaskKind::FolderExpand: return WM_APP_TREE_CHILDREN;
+        case SessionService::TaskKind::Exporting:  return WM_APP_EXPORT_DONE;
         case SessionService::TaskKind::Executing:
         case SessionService::TaskKind::None:
         default:                                   return WM_APP_OP_DONE;
@@ -81,7 +82,8 @@ void SessionService::Post(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (wp == 0 &&
         (msg == WM_APP_SCAN_DONE || msg == WM_APP_OP_DONE ||
          msg == WM_APP_SEARCH_DONE || msg == WM_APP_VERIFY_DONE ||
-         msg == WM_APP_PREVIEW_DONE || msg == WM_APP_TASK_STARTED)) {
+         msg == WM_APP_PREVIEW_DONE || msg == WM_APP_TASK_STARTED ||
+         msg == WM_APP_EXPORT_DONE)) {
         wp = static_cast<WPARAM>(taskGen_.load());
     }
     PostMessageW(hwnd, msg, wp, lp);
@@ -111,6 +113,18 @@ std::vector<ScanItem> SessionService::Results(TabId tab) const {
 void SessionService::StoreResults(TabId tab, std::vector<ScanItem> items) {
     std::lock_guard<std::mutex> g(resultsMu_);
     results_[static_cast<size_t>(tab)] = std::move(items);
+}
+
+void SessionService::PersistResults(TabId tab) {
+    // From the UI thread: only ever for the read-only 软件清单 rows, and
+    // only while no task runs, so the worker never races the write.
+    SaveResultsCache(tab);
+}
+
+bool SessionService::RunExportAsync(std::function<void()> body) {
+    if (IsBusy()) return false;
+    SetProgress(L"正在生成…");
+    return StartTask(TaskKind::Exporting, std::move(body));
 }
 
 // v2.26: mirror one tab's current rows to the AI text cache (see
@@ -168,6 +182,11 @@ Json ScanItemToJson(const ScanItem& it) {
     j.Set(L"strategy", Json(static_cast<double>(
         static_cast<int>(it.strategy))));
     j.Set(L"command", Json(it.command));
+    // v2.29 软件清单 rows: identity + descriptive fields (empty elsewhere).
+    if (!it.uid.empty())       j.Set(L"uid", Json(it.uid));
+    if (!it.version.empty())   j.Set(L"version", Json(it.version));
+    if (!it.publisher.empty()) j.Set(L"publisher", Json(it.publisher));
+    if (!it.sources.empty())   j.Set(L"sources", Json(it.sources));
     return j;
 }
 
@@ -193,6 +212,10 @@ bool JsonToScanItem(const Json& j, ScanItem& it) {
     if (strat < 0 || strat > 2) return false;
     it.strategy = static_cast<CleanStrategy>(strat);
     it.command  = j.Get(L"command").AsString();
+    it.uid       = j.Get(L"uid").AsString();
+    it.version   = j.Get(L"version").AsString();
+    it.publisher = j.Get(L"publisher").AsString();
+    it.sources   = j.Get(L"sources").AsString();
     return !it.path.empty();
 }
 
@@ -511,6 +534,10 @@ bool SessionService::IdleMaintenanceAsync() {
         for (int t = 0; t < static_cast<int>(TabId::Count); ++t) {
             auto tab = static_cast<TabId>(t);
             if (tab == TabId::History || tab == TabId::Search) continue;
+            // v2.29: software rows are registry entries, not files — their
+            // install location may be absent or a `software:` pseudo-path, and
+            // "not in the index" says nothing about whether they are installed.
+            if (tab == TabId::Software) continue;
             auto items = Results(tab);
             if (items.empty()) continue;
             std::vector<std::wstring> dead;

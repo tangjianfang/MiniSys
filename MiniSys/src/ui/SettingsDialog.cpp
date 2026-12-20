@@ -82,7 +82,8 @@ LRESULT CALLBACK DlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             // close (the caller saves and switches). Only real button
             // clicks count (round-4 R-1: an unchecked HIWORD once
             // self-destructed a dialog on the first keystroke).
-            if (id >= kIdTabBase && id < kIdTabBase + 6) {
+            // v2.29: seven pages (软件清单 added) — kIdTabBase + TabId.
+            if (id >= kIdTabBase && id < kIdTabBase + 7) {
                 if (HIWORD(w) != BN_CLICKED) break;
                 st->result.switchTab = id - kIdTabBase;
                 st->result.ok = true;   // treat like OK (scope is saved)
@@ -248,20 +249,27 @@ Result Show(HWND owner, HINSTANCE inst,
     int y = px;
 
     // ---- 操作直达 ----
+    // v2.29: seven pages now. Side by side with the label they ran past the
+    // 600 px dialog (文件夹分析 was clipped, 操作历史 invisible) — the label
+    // took its own line and the buttons are sized to their captions.
+    // Order = TabId order: the button id is kIdTabBase + TabId.
     mk(L"STATIC", L"操作（点击直达对应页面）:", WS_CHILD | WS_VISIBLE,
-       px, y + UiScale(owner, 4), UiScale(owner, 180), UiScale(owner, 20), 0);
+       px, y, W - 2 * px, UiScale(owner, 20), 0);
+    y += UiScale(owner, 24);
     {
-        const wchar_t* names[6] = { L"垃圾清理", L"文件搜索", L"大文件/去重",
-                                    L"应用迁移", L"文件夹分析", L"操作历史" };
-        int bx = px + UiScale(owner, 186);
-        for (int i = 0; i < 6; ++i) {
-            int bw = UiScale(owner, i == 2 ? 96 : 80);
+        const wchar_t* names[7] = { L"垃圾清理", L"文件搜索", L"大文件/去重",
+                                    L"应用迁移", L"文件夹分析", L"操作历史",
+                                    L"软件清单" };
+        const int widths[7] = { 72, 72, 96, 72, 84, 72, 72 };
+        int bx = px;
+        for (int i = 0; i < 7; ++i) {
+            int bw = UiScale(owner, widths[i]);
             mk(L"BUTTON", names[i], WS_CHILD | WS_VISIBLE | WS_TABSTOP |
                BS_PUSHBUTTON, bx, y, bw, UiScale(owner, 26), kIdTabBase + i);
             bx += bw + UiScale(owner, 6);
         }
     }
-    y += UiScale(owner, 36);
+    y += UiScale(owner, 34);
 
     // ---- 磁盘勾选 ----
     mk(L"STATIC", L"要操作的磁盘（按实际检测到的固定磁盘列出，默认全选；缩小范围可加快扫描）:",

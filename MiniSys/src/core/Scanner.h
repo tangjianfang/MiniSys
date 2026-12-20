@@ -35,6 +35,13 @@ struct ScanItem {
     // v2 (M3): execution strategy + delegate command (from the rule table).
     CleanStrategy       strategy = CleanStrategy::Quarantine;
     std::wstring        command;      // Delegate strategy only
+
+    // v2.29 (软件清单): identity + descriptive fields for non-filesystem rows.
+    // Empty on every other tab. `uid` is the cross-machine match key.
+    std::wstring        uid;
+    std::wstring        version;
+    std::wstring        publisher;
+    std::wstring        sources;     // comma-separated source keys ("Arp64,Appx")
 };
 
 // Progress callback: (current, total, message). total may be 0 if unknown.

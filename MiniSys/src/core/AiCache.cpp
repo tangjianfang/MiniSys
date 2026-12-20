@@ -105,6 +105,7 @@ std::wstring TabStem(TabId tab) {
         case TabId::LargeFiles: return L"largefiles";
         case TabId::Apps:       return L"apps";
         case TabId::FolderTree: return L"foldertree";
+        case TabId::Software:   return L"software";   // v2.29 (read-only inventory)
         default:                return {};
     }
 }
@@ -161,6 +162,12 @@ bool ExportTab(TabId tab, const std::vector<ScanItem>& items,
             j.Set(L"mtime", Json(FiletimeText(it.lastWriteFiletime)));
         }
         if (!it.detail.empty())   j.Set(L"detail", Json(it.detail));
+        // v2.29 软件清单: identity + descriptive fields. Rows are read-only
+        // (risk "info", strategy "info") and AiDelete never loads that tab.
+        if (!it.uid.empty())       j.Set(L"matchKey", Json(it.uid));
+        if (!it.version.empty())   j.Set(L"version", Json(it.version));
+        if (!it.publisher.empty()) j.Set(L"publisher", Json(it.publisher));
+        if (!it.sources.empty())   j.Set(L"sources", Json(it.sources));
         out += WideToUtf8(j.Dump());
         out += "\n";
     }
@@ -223,6 +230,11 @@ bool LoadTab(TabId tab, std::vector<ScanItem>& out, uint64_t& scanAtOut) {
         it.recommended = j.Get(L"recommended").AsBool(false);
         it.dangerous = j.Get(L"dangerous").AsBool(false);
         it.command = j.Get(L"command").AsString();
+        // v2.29 软件清单 fields (absent on every other tab).
+        it.uid       = j.Get(L"matchKey").AsString();
+        it.version   = j.Get(L"version").AsString();
+        it.publisher = j.Get(L"publisher").AsString();
+        it.sources   = j.Get(L"sources").AsString();
         out.push_back(std::move(it));
     }
     return true;
@@ -237,7 +249,10 @@ bool WriteReadme() {
         "================\n\n"
         "results-<tab>.jsonl : scan/search/analysis snapshots (one JSON row "
         "per line; first line is a _meta header).\n\n"
-        "Tabs: junk / search / largefiles / apps / foldertree.\n\n"
+        "Tabs: junk / search / largefiles / apps / foldertree / software.\n"
+        "results-software.jsonl is the installed-software inventory — read-only,\n"
+        "its rows are never accepted by -ai-delete (use `MiniSys.exe inventory`\n"
+        "and `MiniSys.exe compare` for reports).\n\n"
         "To clean up paths from these files, write the paths (one per line, "
         "or JSON lines with \"path\") to a request file and run:\n\n"
         "    MiniSys.exe -ai-delete <request-file> [-dry-run]\n\n"
@@ -251,10 +266,10 @@ bool WriteReadme() {
 std::wstring StatusText() {
     std::wstring out = L"扫描范围: " + Scope::Describe() + L"\n";
     static const TabId kTabs[] = { TabId::Junk, TabId::LargeFiles, TabId::Search,
-                                   TabId::FolderTree, TabId::Apps };
+                                   TabId::FolderTree, TabId::Apps, TabId::Software };
     static const wchar_t* kLabels[] = { L"垃圾清理  ", L"大文件/去重", L"文件搜索  ",
-                                        L"文件夹分析", L"应用迁移  " };
-    for (size_t i = 0; i < 5; ++i) {
+                                        L"文件夹分析", L"应用迁移  ", L"软件清单  " };
+    for (size_t i = 0; i < sizeof(kTabs) / sizeof(kTabs[0]); ++i) {
         std::vector<ScanItem> items;
         uint64_t scanAt = 0;
         std::wstring line = std::wstring(L"  ") + kLabels[i] + L": ";

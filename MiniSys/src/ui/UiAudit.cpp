@@ -25,6 +25,9 @@ std::vector<Named> AllControls(const UiHandles& u) {
         { u.btnDrives, L"btnDrives" },   { u.lblSearch, L"lblSearch" },
         { u.editSearch, L"editSearch" }, { u.chkMatchPath, L"chkMatchPath" },
         { u.btnQuickFilter, L"btnQuickFilter" },
+        { u.dash, L"dash" },           { u.swExportJson, L"swExportJson" },
+        { u.swExportHtml, L"swExportHtml" }, { u.swCompare, L"swCompare" },
+        { u.swCategory, L"swCategory" },
         { u.list, L"list" },             { u.tree, L"tree" },
         { u.status, L"status" },         { u.progress, L"progress" },
     };
@@ -231,7 +234,7 @@ AuditReport AuditVisibleControls(const UiHandles& ui, COLORREF chromeBg) {
         // caption: current text of single-line captions.
         const bool isCaption =
             (ClassIs(ctls[i].h, L"Button") || ClassIs(ctls[i].h, L"Static")) &&
-            ctls[i].h != ui.info;
+            ctls[i].h != ui.info && ctls[i].h != ui.dash;
         if (isCaption) {
             wchar_t txt[256] = {};
             GetWindowTextW(ctls[i].h, txt, 256);
@@ -247,7 +250,7 @@ AuditReport AuditVisibleControls(const UiHandles& ui, COLORREF chromeBg) {
     // backdrop: plain labels must sit on the chrome, not on stock grey.
     if (chromeBg != CLR_INVALID) {
         for (const auto& c : ctls) {
-            if (!ClassIs(c.h, L"Static") || c.h == ui.info) continue;
+            if (!ClassIs(c.h, L"Static") || c.h == ui.info || c.h == ui.dash) continue;
             COLORREF bad = BackdropMismatch(c.h, chromeBg);
             if (bad != CLR_INVALID) {
                 rep.problems.push_back(FormatW(

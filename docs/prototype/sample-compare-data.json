@@ -1,0 +1,976 @@
+{
+ "kind": "compare",
+ "generatedAt": "2026-12-20 14:05:12",
+ "tool": "MiniSys v2.29（原型样例数据）",
+ "old": {
+  "label": "旧电脑",
+  "host": "DESKTOP-OLD7",
+  "generatedAt": "2026-12-19 20:11:03",
+  "live": false,
+  "total": 130,
+  "machine": {
+   "host": "DESKTOP-OLD7",
+   "user": "tjf",
+   "osCaption": "Microsoft Windows 11 专业版",
+   "osVersion": "10.0.26100",
+   "model": "Lenovo 20YQ001BCD",
+   "cpu": "11th Gen Intel(R) Core(TM) i7-11800H",
+   "ramBytes": 34359738368,
+   "drives": [
+    {
+     "root": "C:\\",
+     "totalBytes": 511101108224,
+     "freeBytes": 52613349376
+    },
+    {
+     "root": "D:\\",
+     "totalBytes": 1023275958272,
+     "freeBytes": 225485783040
+    }
+   ]
+  }
+ },
+ "new": {
+  "label": "新电脑",
+  "host": "DESKTOP-NEWX",
+  "generatedAt": "2026-12-20 14:05:10",
+  "live": true,
+  "total": 96,
+  "machine": {
+   "host": "DESKTOP-NEWX",
+   "user": "tjf",
+   "osCaption": "Microsoft Windows 11 专业版",
+   "osVersion": "10.0.26200",
+   "model": "Lenovo 21F6CTO1WW",
+   "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+   "ramBytes": 68719476736,
+   "drives": [
+    {
+     "root": "C:\\",
+     "totalBytes": 1023275958272,
+     "freeBytes": 687194767360
+    }
+   ]
+  }
+ },
+ "summary": {
+  "matched": 3,
+  "version": 4,
+  "partial": 2,
+  "missing": 14,
+  "extra": 3,
+  "skipped": 2,
+  "byCategory": [
+   {
+    "id": "dev",
+    "label": "开发工具",
+    "old": 14,
+    "new": 6,
+    "matched": 1,
+    "version": 3,
+    "partial": 2,
+    "missing": 8,
+    "extra": 0
+   },
+   {
+    "id": "sysutil",
+    "label": "系统工具",
+    "old": 2,
+    "new": 2,
+    "matched": 0,
+    "version": 0,
+    "partial": 0,
+    "missing": 2,
+    "extra": 2
+   },
+   {
+    "id": "media",
+    "label": "影音与创作",
+    "old": 2,
+    "new": 0,
+    "matched": 0,
+    "version": 0,
+    "partial": 0,
+    "missing": 2,
+    "extra": 0
+   },
+   {
+    "id": "net",
+    "label": "网络与远程",
+    "old": 1,
+    "new": 0,
+    "matched": 0,
+    "version": 0,
+    "partial": 0,
+    "missing": 1,
+    "extra": 0
+   },
+   {
+    "id": "ai",
+    "label": "AI 工具",
+    "old": 1,
+    "new": 0,
+    "matched": 0,
+    "version": 0,
+    "partial": 0,
+    "missing": 1,
+    "extra": 0
+   },
+   {
+    "id": "im",
+    "label": "通讯与协作",
+    "old": 2,
+    "new": 2,
+    "matched": 1,
+    "version": 1,
+    "partial": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   {
+    "id": "office",
+    "label": "办公与文档",
+    "old": 0,
+    "new": 1,
+    "matched": 0,
+    "version": 0,
+    "partial": 0,
+    "missing": 0,
+    "extra": 1
+   },
+   {
+    "id": "browser",
+    "label": "浏览器",
+    "old": 1,
+    "new": 1,
+    "matched": 1,
+    "version": 0,
+    "partial": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   {
+    "id": "inbox",
+    "label": "Windows 自带",
+    "old": 2,
+    "new": 2,
+    "matched": 0,
+    "version": 0,
+    "partial": 0,
+    "missing": 0,
+    "extra": 0
+   }
+  ]
+ },
+ "rows": [
+  {
+   "matchKey": "git",
+   "name": "Git",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "The Git Development Community",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "2.52.0"
+    ],
+    "sizeBytes": 371195904,
+    "sizeSource": "Estimated",
+    "installDate": "2025-12-04",
+    "location": "C:\\Program Files\\Git",
+    "url": "https://git-scm.com/",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "beyond compare",
+   "name": "Beyond Compare",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "Scooter Software",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "5.1.7.31736"
+    ],
+    "sizeBytes": 65011712,
+    "sizeSource": "Estimated",
+    "installDate": "2026-06-06",
+    "location": "",
+    "url": "https://www.scootersoftware.com/",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "sourcetree",
+   "name": "SourceTree",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "Atlassian",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "3.4.28"
+    ],
+    "sizeBytes": 25165824,
+    "sizeSource": "Estimated",
+    "installDate": "2026-01-17",
+    "location": "",
+    "url": "",
+    "sources": [
+     "ArpUser"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "kicad",
+   "name": "KiCad",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "KiCad",
+   "status": "MISSING",
+   "note": "旧机未登记体积",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "10.0.6"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Estimated",
+    "installDate": "2026-09-29",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "7-zip (x64)",
+   "name": "7-Zip",
+   "category": "sysutil",
+   "categoryLabel": "系统工具",
+   "publisher": "Igor Pavlov",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "26.01"
+    ],
+    "sizeBytes": 6291456,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "vlc media player",
+   "name": "VLC media player",
+   "category": "media",
+   "categoryLabel": "影音与创作",
+   "publisher": "VideoLAN",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "3.0.21"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "",
+    "location": "",
+    "url": "https://www.videolan.org/",
+    "sources": [
+     "Arp32"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "everything (x64)",
+   "name": "Everything",
+   "category": "sysutil",
+   "categoryLabel": "系统工具",
+   "publisher": "voidtools",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "1.4.1.1032"
+    ],
+    "sizeBytes": 3145728,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "msys2",
+   "name": "MSYS2",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "The MSYS2 Developers",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "20260611"
+    ],
+    "sizeBytes": 340787200,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "ArpUser"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "rustup",
+   "name": "Rustup",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "1.29.1"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "ArpUser"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "cmake",
+   "name": "CMake",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "Kitware",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "4.2.0"
+    ],
+    "sizeBytes": 156237824,
+    "sizeSource": "Estimated",
+    "installDate": "2025-12-04",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "sdcc",
+   "name": "SDCC",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "sdcc.sourceforge.net",
+   "status": "MISSING",
+   "note": "旧机未登记版本号",
+   "noteWarn": true,
+   "old": {
+    "versions": [
+     ""
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "faststone capture",
+   "name": "FastStone Capture",
+   "category": "media",
+   "categoryLabel": "影音与创作",
+   "publisher": "FastStone Corporation",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "11.0"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp32"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "clash verge",
+   "name": "Clash Verge",
+   "category": "net",
+   "categoryLabel": "网络与远程",
+   "publisher": "Clash Verge Rev",
+   "status": "MISSING",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "2.5.10"
+    ],
+    "sizeBytes": 226492416,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "ollama",
+   "name": "Ollama",
+   "category": "ai",
+   "categoryLabel": "AI 工具",
+   "publisher": "Ollama",
+   "status": "MISSING",
+   "note": "模型数据在用户目录，需单独迁移",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "0.40.22"
+    ],
+    "sizeBytes": 3661627392,
+    "sizeSource": "Estimated",
+    "installDate": "2026-12-13",
+    "location": "",
+    "url": "https://ollama.com/",
+    "sources": [
+     "ArpUser"
+    ]
+   },
+   "new": null
+  },
+  {
+   "matchKey": "python (64-bit)",
+   "name": "Python",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "Python Software Foundation",
+   "status": "PARTIAL",
+   "note": "缺少版本：3.12.10（依赖 3.12 的虚拟环境需重建）",
+   "noteWarn": true,
+   "old": {
+    "versions": [
+     "3.12.10",
+     "3.13.7"
+    ],
+    "sizeBytes": 336592896,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "https://www.python.org/",
+    "sources": [
+     "ArpUser"
+    ]
+   },
+   "new": {
+    "versions": [
+     "3.13.7"
+    ],
+    "sizeBytes": 171966464,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "ArpUser"
+    ]
+   }
+  },
+  {
+   "matchKey": "windows software development kit - windows",
+   "name": "Windows Software Development Kit",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "Microsoft Corporation",
+   "status": "PARTIAL",
+   "note": "缺少版本：10.1.26100.4654 / 10.1.26100.7175 / 10.1.26100.8249",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "10.1.26100.4654",
+     "10.1.26100.7175",
+     "10.1.26100.8249"
+    ],
+    "sizeBytes": 5693767680,
+    "sizeSource": "Estimated",
+    "installDate": "2026-01-17",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp32"
+    ]
+   },
+   "new": {
+    "versions": [
+     "10.1.26200.1"
+    ],
+    "sizeBytes": 2462056448,
+    "sizeSource": "Estimated",
+    "installDate": "2026-12-20",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp32"
+    ]
+   }
+  },
+  {
+   "matchKey": "visual studio community 2026",
+   "name": "Visual Studio Community 2026",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "Microsoft Corporation",
+   "status": "VERSION",
+   "note": "新机版本更新（18.8.2 → 18.9.1）",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "18.8.2"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "2026-01-17",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp32"
+    ]
+   },
+   "new": {
+    "versions": [
+     "18.9.1"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "2026-12-19",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp32"
+    ]
+   }
+  },
+  {
+   "matchKey": "node.js",
+   "name": "Node.js",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "Node.js Foundation",
+   "status": "VERSION",
+   "note": "新机版本更旧（26.1.0 → 22.14.0）",
+   "noteWarn": true,
+   "old": {
+    "versions": [
+     "26.1.0"
+    ],
+    "sizeBytes": 117440512,
+    "sizeSource": "Estimated",
+    "installDate": "2026-05-15",
+    "location": "C:\\Program Files\\nodejs",
+    "url": "https://nodejs.org/",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": {
+    "versions": [
+     "22.14.0"
+    ],
+    "sizeBytes": 113246208,
+    "sizeSource": "Estimated",
+    "installDate": "2026-12-19",
+    "location": "C:\\Program Files\\nodejs",
+    "url": "https://nodejs.org/",
+    "sources": [
+     "Arp64"
+    ]
+   }
+  },
+  {
+   "matchKey": "wechat",
+   "name": "WeChat",
+   "category": "im",
+   "categoryLabel": "通讯与协作",
+   "publisher": "腾讯科技(深圳)有限公司",
+   "status": "VERSION",
+   "note": "新机版本更旧（4.1.15.13 → 4.1.12.2）",
+   "noteWarn": true,
+   "old": {
+    "versions": [
+     "4.1.15.13"
+    ],
+    "sizeBytes": 932184064,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp32"
+    ]
+   },
+   "new": {
+    "versions": [
+     "4.1.12.2"
+    ],
+    "sizeBytes": 912261120,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp32"
+    ]
+   }
+  },
+  {
+   "matchKey": "github cli",
+   "name": "GitHub CLI",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "GitHub, Inc.",
+   "status": "VERSION",
+   "note": "新机已安装但未登记版本号，请手动确认",
+   "noteWarn": true,
+   "old": {
+    "versions": [
+     "2.94.0"
+    ],
+    "sizeBytes": 41943040,
+    "sizeSource": "Estimated",
+    "installDate": "2026-06-15",
+    "location": "",
+    "url": "https://cli.github.com/",
+    "sources": [
+     "Arp64"
+    ]
+   },
+   "new": {
+    "versions": [
+     ""
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "https://cli.github.com/",
+    "sources": [
+     "Arp64"
+    ]
+   }
+  },
+  {
+   "matchKey": "powertoys",
+   "name": "PowerToys",
+   "category": "sysutil",
+   "categoryLabel": "系统工具",
+   "publisher": "Microsoft Corporation",
+   "status": "EXTRA",
+   "note": "新电脑预装",
+   "noteWarn": false,
+   "old": null,
+   "new": {
+    "versions": [
+     "0.95.0"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "2026-12-20",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Appx"
+    ]
+   }
+  },
+  {
+   "matchKey": "autohotkey",
+   "name": "AutoHotkey",
+   "category": "sysutil",
+   "categoryLabel": "系统工具",
+   "publisher": "AutoHotkey Foundation LLC",
+   "status": "EXTRA",
+   "note": "",
+   "noteWarn": false,
+   "old": null,
+   "new": {
+    "versions": [
+     "2.0.19"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "2026-12-20",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp64"
+    ]
+   }
+  },
+  {
+   "matchKey": "adobe acrobat",
+   "name": "Adobe Acrobat Reader",
+   "category": "office",
+   "categoryLabel": "办公与文档",
+   "publisher": "Adobe",
+   "status": "EXTRA",
+   "note": "",
+   "noteWarn": false,
+   "old": null,
+   "new": {
+    "versions": [
+     "25.001.20432"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "2026-12-19",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp64"
+    ]
+   }
+  },
+  {
+   "matchKey": "microsoft visual studio code (user)",
+   "name": "Microsoft Visual Studio Code (User)",
+   "category": "dev",
+   "categoryLabel": "开发工具",
+   "publisher": "Microsoft Corporation",
+   "status": "MATCHED",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "1.151.1"
+    ],
+    "sizeBytes": 1040187392,
+    "sizeSource": "Estimated",
+    "installDate": "2026-12-19",
+    "location": "",
+    "url": "https://code.visualstudio.com/",
+    "sources": [
+     "ArpUser"
+    ]
+   },
+   "new": {
+    "versions": [
+     "1.151.1"
+    ],
+    "sizeBytes": 1038090240,
+    "sizeSource": "Estimated",
+    "installDate": "2026-12-19",
+    "location": "",
+    "url": "https://code.visualstudio.com/",
+    "sources": [
+     "ArpUser"
+    ]
+   }
+  },
+  {
+   "matchKey": "google chrome",
+   "name": "Google Chrome",
+   "category": "browser",
+   "categoryLabel": "浏览器",
+   "publisher": "Google LLC",
+   "status": "MATCHED",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "159.0.8154.108"
+    ],
+    "sizeBytes": 564133888,
+    "sizeSource": "Estimated",
+    "installDate": "2026-12-19",
+    "location": "",
+    "url": "https://www.google.com/chrome/",
+    "sources": [
+     "Arp32"
+    ]
+   },
+   "new": {
+    "versions": [
+     "159.0.8154.108"
+    ],
+    "sizeBytes": 564133888,
+    "sizeSource": "Estimated",
+    "installDate": "2026-12-19",
+    "location": "",
+    "url": "https://www.google.com/chrome/",
+    "sources": [
+     "Arp32"
+    ]
+   }
+  },
+  {
+   "matchKey": "qq",
+   "name": "QQ",
+   "category": "im",
+   "categoryLabel": "通讯与协作",
+   "publisher": "腾讯科技(深圳)有限公司",
+   "status": "MATCHED",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "9.9.36.53644"
+    ],
+    "sizeBytes": 1229979648,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp32"
+    ]
+   },
+   "new": {
+    "versions": [
+     "9.9.36.53644"
+    ],
+    "sizeBytes": 1229979648,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Arp32"
+    ]
+   }
+  },
+  {
+   "matchKey": "appx:microsoft.windowscalculator",
+   "name": "计算器",
+   "category": "inbox",
+   "categoryLabel": "Windows 自带",
+   "publisher": "Microsoft Corporation",
+   "status": "SKIPPED",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "2025.2501.0.0"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Appx"
+    ]
+   },
+   "new": {
+    "versions": [
+     "2026.1201.0.0"
+    ],
+    "sizeBytes": 0,
+    "sizeSource": "Unknown",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "Appx"
+    ]
+   }
+  },
+  {
+   "matchKey": "appx:microsoft.windows.photos",
+   "name": "照片",
+   "category": "inbox",
+   "categoryLabel": "Windows 自带",
+   "publisher": "Microsoft Corporation",
+   "status": "SKIPPED",
+   "note": "",
+   "noteWarn": false,
+   "old": {
+    "versions": [
+     "26.218.1108.0006"
+    ],
+    "sizeBytes": 645922816,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "ArpUser",
+     "Appx"
+    ]
+   },
+   "new": {
+    "versions": [
+     "26.218.1108.0006"
+    ],
+    "sizeBytes": 645922816,
+    "sizeSource": "Estimated",
+    "installDate": "",
+    "location": "",
+    "url": "",
+    "sources": [
+     "ArpUser",
+     "Appx"
+    ]
+   }
+  }
+ ]
+}

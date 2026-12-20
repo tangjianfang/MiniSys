@@ -330,3 +330,25 @@ history.tsv 列序:id, timestamp, type, status, sizeBytes, isReversible(0/1), so
 - [ ] AppScanner 是否会列出 Store/UWP 应用(枚举源仅传统 Uninstall 键,推测不会,未实测)
 - [ ] 需求 3"按不同的操作类型分别批量执行"是否即"按 Tab 分别批量执行"(推断,无需求映射文档)
 - [ ] 支持的最低 Windows 版本未实测(manifest 声明 Win10+)
+
+## 15. v2.29 增量:软件清单与迁移核对
+
+设计和取舍见 `docs/DESIGN-v2.29-software-inventory.md`;接口契约见 `docs/AI-INTERFACE.md` §6。本节只记它在本图里的位置。
+
+| 模块 | 负责 | 不负责 |
+|---|---|---|
+| `SoftwareInventory`(core) | 读 3 个 Uninstall 根 + 当前用户 MSIX 包;身份键 `matchKey`;分类规则与用户覆盖;快照 JSON 读写 | 任何写注册表、删文件的操作 |
+| `AppxPackages`(platform) | 唯一使用 C++/WinRT 的编译单元(单独按 C++20 编译) | 其余平台封装 |
+| `SoftwareScanner`(core) | 把清单条目转成 `ScanItem`:风险级别 `InfoOnly`、策略 `InfoOnly` | 可执行性(由构造保证:这些行永远不可删) |
+| `SoftwareCompare`(core) | 两份快照逐项核对,六种状态;纯函数,无 I/O | 读取、扫描 |
+| `ReportHtml`(core) | 内嵌模板(3 个 `.inc` 拼接,绕过 MSVC 单个字符串 16 KB 上限)+ JSON 载荷 → 自包含 HTML | 外部资源、网络 |
+| `SoftwarePresenter` / `Dashboard`(ui) | 软件清单页的筛选、排序、归类、看板 | **不继承 `ListTabPresenter`**——`MainWindow` 的勾选 / 执行 / 预览路径对本页全部是空操作 |
+
+三点与上面各节的出入:
+
+- **`TabId` 的数值与标签栏顺序不再是同一个数。** `Software = 6` 排在「应用迁移」之后,靠 `DisplayIndexOf` /
+  `TabFromDisplayIndex` 换算;所有 `TabCtrl_*` 用显示序号,所有持久化用 `TabId` 值。
+- **`Scanner` 多了第 5 个实现,但 `ListTabPresenter` 没有。** `SoftwarePresenter` 直接继承 `TabPresenter`。
+- **持久化多三个文件**:`%LOCALAPPDATA%\MiniSys\software-categories.json`(用户右键「归类为」的覆盖,
+  键是 `matchKey`)、结果缓存 `cache\results-6.json`(按 `TabId` 数值命名)、镜像 `ai\results-software.jsonl`
+  (只读清单,`delete` 不接受其中的路径)。

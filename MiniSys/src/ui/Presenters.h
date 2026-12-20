@@ -18,6 +18,14 @@ namespace minisys {
 
 class SessionService;
 
+// v2.29: shared ListView chrome helpers (ui/Presenters.cpp) — every list page
+// switches the shared control's columns when it becomes active, and shows the
+// user's sort on the header.
+namespace listui {
+void SetListColumns(HWND list, const std::vector<std::pair<const wchar_t*, int>>& cols);
+void UpdateHeaderSortArrows(HWND list, int col, bool asc);   // col < 0 clears
+}
+
 // Per-tab UI behaviour. MainWindow owns the controls and routes messages;
 // presenters implement tab-specific logic (scanner construction, rendering,
 // actions). One instance per tab, owned by MainWindow.

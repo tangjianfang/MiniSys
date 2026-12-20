@@ -41,7 +41,7 @@ UINT WindowDpi(HWND hwnd) {
 int UiScale(HWND hwnd, int v) { return Scale(v, WindowDpi(hwnd)); }
 
 void LayoutWindow(const UiHandles& ui, int W, int H, bool showSettings,
-                  bool showSearch, bool showDrives) {
+                  bool showSearch, bool showDrives, bool showSoftware) {
     UINT dpi = WindowDpi(ui.main);
 
     SendMessageW(ui.status, WM_SIZE, 0, 0);
@@ -94,11 +94,30 @@ void LayoutWindow(const UiHandles& ui, int W, int H, bool showSettings,
     SetWindowPos(ui.advancedChk, nullptr, rx - pad - advW, btnY, advW, btnH,
                  SWP_NOZORDER);
 
+    // v2.29 (软件清单): the action row reads [扫描][导出清单 JSON…]
+    // [导出报表 HTML…][迁移对比…] with [分类 ▾] right-anchored. 执行 /
+    // 迁移目标 / 打开所在位置 are hidden on that page, so their slots are free.
+    if (showSoftware) {
+        const int swJsonW = Scale(124, dpi);
+        const int swHtmlW = Scale(140, dpi);
+        const int swCmpW  = Scale(110, dpi);
+        const int swCatW  = Scale(124, dpi);
+        int sx = pad + scanW + pad;
+        SetWindowPos(ui.swExportJson, nullptr, sx, btnY, swJsonW, btnH, SWP_NOZORDER);
+        sx += swJsonW + pad;
+        SetWindowPos(ui.swExportHtml, nullptr, sx, btnY, swHtmlW, btnH, SWP_NOZORDER);
+        sx += swHtmlW + pad;
+        SetWindowPos(ui.swCompare,    nullptr, sx, btnY, swCmpW, btnH, SWP_NOZORDER);
+        SetWindowPos(ui.swCategory,   nullptr, W - pad - swCatW, btnY, swCatW, btnH,
+                     SWP_NOZORDER);
+    }
+
     // Settings/search row — rendered when LargeFiles or Search tab is
     // active (v2.3: the search box lives on the same row mechanism).
     const int editH = Scale(24, dpi);
     const int lblH  = Scale(22, dpi);
-    int settingsRowH = (showSettings || showSearch || showDrives) ? (editH + pad) : 0;
+    int settingsRowH = (showSettings || showSearch || showDrives || showSoftware)
+                           ? (editH + pad) : 0;
     int settingsY = btnY + btnH + pad;
 
     if (showSearch) {
@@ -123,6 +142,17 @@ void LayoutWindow(const UiHandles& ui, int W, int H, bool showSettings,
     const int drivesW = Scale(168, dpi);
     if (showDrives && !showSettings) {
         SetWindowPos(ui.btnDrives, nullptr, pad, settingsY, drivesW, editH, SWP_NOZORDER);
+    }
+
+    // v2.29 (软件清单): [筛选:] [________________] — the same edit control the
+    // search tab uses, relabelled; it filters the list as you type.
+    if (showSoftware) {
+        int sx = pad;
+        SetWindowPos(ui.lblSearch, nullptr, sx, settingsY + 1,
+                     Scale(44, dpi), lblH, SWP_NOZORDER);
+        sx += Scale(44, dpi) + pad;
+        SetWindowPos(ui.editSearch, nullptr, sx, settingsY,
+                     W - pad - sx, editH, SWP_NOZORDER);
     }
 
     if (showSettings) {
@@ -173,12 +203,23 @@ void LayoutWindow(const UiHandles& ui, int W, int H, bool showSettings,
             if (lines < 1) lines = 1;
             if (lines > 6) lines = 6;   // cap — extremely long hints fold
             // v2.21: card vertical padding (4 top + 3 bottom).
-            infoH = lines * lineH + Scale(7, dpi);
+            // v2.29 (live screenshot of 软件清单's 5-line card): DrawInfoText
+            // puts 2px between lines, so a line costs its text height + 2 —
+            // the flat 17px slot cut the last line of a 5-line card in half.
+            int textH = rc.bottom;
+            if (textH > lines * lineH) textH = lines * lineH;   // the capped rest folds
+            infoH = textH + lines * Scale(2, dpi) + Scale(7, dpi);
         }
     }
     SetWindowPos(ui.info, nullptr, pad, infoY, W - 2*pad, infoH, SWP_NOZORDER);
 
     int contentY = infoY + infoH + Scale(6, dpi);
+    // v2.29 (软件清单): the summary strip sits between the info card and the list.
+    if (showSoftware && ui.dash) {
+        const int dashH = Scale(kSoftwareDashHeight, dpi);
+        SetWindowPos(ui.dash, nullptr, pad, contentY, W - 2 * pad, dashH, SWP_NOZORDER);
+        contentY += dashH + pad;
+    }
     int contentH = H - contentY - statusH - pad;   // REVIEW-UI P1 (L-4b/X-16)
     SetWindowPos(ui.list, nullptr, pad, contentY, W - 2*pad, contentH, SWP_NOZORDER);
     SetWindowPos(ui.tree, nullptr, pad, contentY, W - 2*pad, contentH, SWP_NOZORDER);

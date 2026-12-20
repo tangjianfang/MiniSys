@@ -95,6 +95,20 @@
 #define IDM_LIST_INVERT     3026   // v2.22: invert checkbox selection (Ctrl+I)
 #define IDM_LIST_CHECKEDFIRST 3027 // v2.26: checked rows to the top
 
+// v2.29: 软件清单 page (read-only inventory) — export buttons, the category
+// picker and the owner-drawn summary strip under the filter row.
+#define IDC_BTN_SW_EXPORT_JSON   2027
+#define IDC_BTN_SW_EXPORT_HTML   2028
+#define IDC_BTN_SW_COMPARE       2029
+#define IDC_BTN_SW_CATEGORY      2030
+#define IDC_LABEL_DASH           2031
+#define WM_APP_EXPORT_DONE       (WM_APP + 10)
+// 归类为 / 分类 ▾ menus: one entry per category (see SoftwarePresenter::CategoryMenu).
+#define IDM_SW_CAT_FIRST         3200   // .. 3299
+#define IDM_SW_CAT_CLEAR         3300   // 分类 ▾: 全部分类
+#define IDM_SW_CAT_CUSTOM        3301   // right-click: 自定义分类…
+#define IDM_SW_OPEN_DIR          3302   // right-click: 打开安装目录
+
 // v2.25: 扫描盘 popup menu — "默认" + one checkable entry per fixed drive
 // (IDM_DRIVE_FIRST + letter index, 'A' = 0).
 #define IDM_DRIVE_DEFAULT   3100

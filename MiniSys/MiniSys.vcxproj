@@ -65,7 +65,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <UACExecutionLevel>AsInvoker</UACExecutionLevel>
-      <AdditionalDependencies>comctl32.lib;shell32.lib;shlwapi.lib;advapi32.lib;ole32.lib;uuid.lib;bcrypt.lib;rstrtmgr.lib;srclient.lib;user32.lib;gdi32.lib;dbghelp.lib;comdlg32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>comctl32.lib;shell32.lib;shlwapi.lib;advapi32.lib;ole32.lib;uuid.lib;bcrypt.lib;rstrtmgr.lib;srclient.lib;user32.lib;gdi32.lib;dbghelp.lib;comdlg32.lib;windowsapp.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>copy /Y "$(ProjectDir)rules.json" "$(OutDir)rules.json"</Command>
@@ -93,7 +93,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <UACExecutionLevel>AsInvoker</UACExecutionLevel>
-      <AdditionalDependencies>comctl32.lib;shell32.lib;shlwapi.lib;advapi32.lib;ole32.lib;uuid.lib;bcrypt.lib;rstrtmgr.lib;srclient.lib;user32.lib;gdi32.lib;dbghelp.lib;comdlg32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>comctl32.lib;shell32.lib;shlwapi.lib;advapi32.lib;ole32.lib;uuid.lib;bcrypt.lib;rstrtmgr.lib;srclient.lib;user32.lib;gdi32.lib;dbghelp.lib;comdlg32.lib;windowsapp.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>copy /Y "$(ProjectDir)rules.json" "$(OutDir)rules.json"</Command>
@@ -115,6 +115,10 @@
     <ClCompile Include="src\core\DevBuildCache.cpp" />
     <ClCompile Include="src\core\LargeFileScanner.cpp" />
     <ClCompile Include="src\core\AppScanner.cpp" />
+    <ClCompile Include="src\core\SoftwareInventory.cpp" />
+    <ClCompile Include="src\core\SoftwareScanner.cpp" />
+    <ClCompile Include="src\core\SoftwareCompare.cpp" />
+    <ClCompile Include="src\core\ReportHtml.cpp" />
     <ClCompile Include="src\core\FolderTreeScanner.cpp" />
     <ClCompile Include="src\core\DeleteOp.cpp" />
     <ClCompile Include="src\core\MoveJunctionOp.cpp" />
@@ -124,6 +128,12 @@
     <ClCompile Include="src\core\AiCache.cpp" />
     <ClCompile Include="src\core\Cli.cpp" />
     <ClCompile Include="src\core\AiDelete.cpp" />
+    <!-- v2.29 软件清单: the MSIX enumeration is C++/WinRT, which needs C++20 —
+         kept to this one translation unit, everything else stays C++17. -->
+    <ClCompile Include="src\platform\AppxPackages.cpp">
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalIncludeDirectories>$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\cppwinrt;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="src\platform\Junction.cpp" />
     <ClCompile Include="src\platform\RestartManager.cpp" />
     <ClCompile Include="src\platform\CrashDump.cpp" />
@@ -145,9 +155,15 @@
     <ClCompile Include="src\ui\Layout.cpp" />
     <ClCompile Include="src\ui\Controls.cpp" />
     <ClCompile Include="src\ui\SettingsDialog.cpp" />
+    <ClCompile Include="src\ui\SoftwarePresenter.cpp" />
+    <ClCompile Include="src\ui\Dashboard.cpp" />
+    <ClCompile Include="src\ui\PromptDialog.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\MainWindow.h" />
+    <ClInclude Include="src\ui\SoftwarePresenter.h" />
+    <ClInclude Include="src\ui\Dashboard.h" />
+    <ClInclude Include="src\ui\PromptDialog.h" />
     <ClInclude Include="src\core\TabId.h" />
     <ClInclude Include="src\core\Scanner.h" />
     <ClInclude Include="src\core\SessionService.h" />
@@ -164,6 +180,15 @@
     <ClInclude Include="src\ui\SettingsDialog.h" />
     <ClInclude Include="src\core\LargeFileScanner.h" />
     <ClInclude Include="src\core\AppScanner.h" />
+    <ClInclude Include="src\core\SoftwareInventory.h" />
+    <ClInclude Include="src\core\SoftwareScanner.h" />
+    <ClInclude Include="src\core\SoftwareCompare.h" />
+    <ClInclude Include="src\core\ReportHtml.h" />
+    <ClInclude Include="src\platform\AppxPackages.h" />
+    <ClInclude Include="src\platform\Registry.h" />
+    <None Include="src\core\report_template.inc" />
+    <None Include="src\core\report_compare.inc" />
+    <None Include="src\core\report_inventory.inc" />
     <ClInclude Include="src\core\FolderTreeScanner.h" />
     <ClInclude Include="src\core\Operation.h" />
     <ClInclude Include="src\core\DeleteOp.h" />

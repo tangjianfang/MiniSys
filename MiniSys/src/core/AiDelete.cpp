@@ -106,6 +106,9 @@ std::vector<ScanItem> LoadUniverse() {
     std::vector<ScanItem> universe;
     std::set<std::wstring> seen;
     // Junk first (rule metadata is richest), then the rest.
+    // An explicit list on purpose: v2.29's 软件清单 (results-software.jsonl)
+    // is an inventory whose `path` is an install directory — it must never
+    // become a delete candidate, so TabId::Software stays out.
     const TabId order[] = { TabId::Junk, TabId::LargeFiles, TabId::Search,
                             TabId::FolderTree, TabId::Apps };
     for (TabId tab : order) {
@@ -176,6 +179,15 @@ Plan Evaluate(const std::vector<Request>& requests,
         }
         const ScanItem& uni = *uniIt->second;
         d.sizeBytes = uni.sizeBytes;
+
+        // v2.29: a display-only row is never a delete candidate, whichever
+        // tab file it came from (the GUI's exec path refuses them too).
+        if (uni.strategy == CleanStrategy::InfoOnly || uni.riskLevel == RiskLevel::InfoOnly) {
+            d.status = Status::SkippedProtected;
+            d.reason = L"只读条目（清单 / 分析行），不可删除";
+            plan.decisions.push_back(std::move(d));
+            continue;
+        }
 
         // The universe row may carry a group whose newest member is held.
         if (!uni.groupKey.empty() &&

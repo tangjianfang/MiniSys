@@ -11,6 +11,8 @@
 
 namespace minisys {
 
+class SoftwarePresenter;
+
 // Main window shell: owns the controls, routes messages to the active
 // TabPresenter and delegates scanning/execution to SessionService.
 // Tab-specific behaviour lives in ui/Presenters.cpp (M0 refactor).
@@ -27,7 +29,7 @@ private:
     // for the current task state — the old per-handler EnableWindow calls
     // left sort buttons / column clicks / tab switches live while the
     // worker mutated the results vector.
-    enum class TaskMode { None, Scanning, Indexing, Executing };
+    enum class TaskMode { None, Scanning, Indexing, Executing, Exporting };
     void SetTaskBusy(TaskMode mode);
     void RunSearch();   // REVIEW-UI P1: worker-side search dispatch
 
@@ -98,6 +100,36 @@ private:
     void OnPreviewDone();                     // v2.8: worker preview report
     void OnCommandPalette();                  // v2.10: Ctrl+K command palette
     void OnSettings();                        // v2.25: scan-scope settings dialog
+
+    // v2.29: the 软件清单 page (read-only). `index` is a row into
+    // SoftwarePresenter::CategoryMenu(); -1 = all categories.
+    SoftwarePresenter* Software() const;
+    void OnSoftwareCategoryMenu();            // "分类 ▾"
+    void OnSoftwareContextMenu();             // list right-click: 归类为 ▸ …
+    void OnSoftwareDashboardClick();          // a KPI tile / category bar
+    void OnSoftwarePickCategory(int index, bool assignToRow);
+    void OnSoftwareCustomCategory();          // 自定义分类…
+    void OnSoftwareOpenDir();                 // 打开安装目录
+    void OnSoftwareExportJson();              // 导出清单 JSON…
+    void OnSoftwareExportHtml();              // 导出报表 HTML…
+    void OnSoftwareCompare();                 // 迁移对比… (worker, live scan)
+    void OnExportDone();                      // WM_APP_EXPORT_DONE
+
+    TabId prevTab_ = TabId::Junk;             // v2.29: for the search-box swap
+    // The search tab's query while the 软件清单 filter occupies the edit box.
+    std::wstring searchBoxText_;
+    // Which of the two category menus was opened last: the picker filters the
+    // list, the right-click 归类为 submenu re-labels the clicked row.
+    bool swMenuAssigns_ = false;
+    std::wstring swAssignKey_;                // match key of that row
+    // The export job's result: the worker writes, WM_APP_EXPORT_DONE reads.
+    struct ExportResult {
+        bool ok = false;
+        std::wstring path;
+        std::wstring error;
+        std::wstring summary;
+    };
+    ExportResult exportResult_;
 };
 
 } // namespace minisys

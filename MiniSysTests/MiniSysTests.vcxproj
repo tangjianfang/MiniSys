@@ -55,7 +55,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>shell32.lib;advapi32.lib;ole32.lib;uuid.lib;user32.lib;rstrtmgr.lib;bcrypt.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>shell32.lib;advapi32.lib;ole32.lib;uuid.lib;user32.lib;rstrtmgr.lib;bcrypt.lib;comctl32.lib;gdi32.lib;windowsapp.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <Manifest>
       <AdditionalManifestFiles>MiniSysTests.manifest</AdditionalManifestFiles>
@@ -75,7 +75,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>shell32.lib;advapi32.lib;ole32.lib;uuid.lib;user32.lib;rstrtmgr.lib;bcrypt.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>shell32.lib;advapi32.lib;ole32.lib;uuid.lib;user32.lib;rstrtmgr.lib;bcrypt.lib;comctl32.lib;gdi32.lib;windowsapp.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <Manifest>
       <AdditionalManifestFiles>MiniSysTests.manifest</AdditionalManifestFiles>
@@ -109,6 +109,11 @@
     <ClCompile Include="tests\LargeFileScannerTests.cpp" />
     <ClCompile Include="tests\MultiDriveTests.cpp" />
     <ClCompile Include="tests\PresenterTests.cpp" />
+    <ClCompile Include="tests\TabIdTests.cpp" />
+    <ClCompile Include="tests\SoftwareInventoryTests.cpp" />
+    <ClCompile Include="tests\SoftwareCompareTests.cpp" />
+    <ClCompile Include="tests\ReportHtmlTests.cpp" />
+    <ClCompile Include="tests\SoftwarePresenterTests.cpp" />
     <ClCompile Include="..\MiniSys\src\core\SessionService.cpp" />
     <ClCompile Include="..\MiniSys\src\core\Settings.cpp" />
     <ClCompile Include="..\MiniSys\src\core\PlanBuilder.cpp" />
@@ -141,9 +146,20 @@
     <ClCompile Include="..\MiniSys\src\util\DirSizeCache.cpp" />
     <ClCompile Include="..\MiniSys\src\core\LargeFileScanner.cpp" />
     <ClCompile Include="..\MiniSys\src\core\AppScanner.cpp" />
+    <ClCompile Include="..\MiniSys\src\core\SoftwareInventory.cpp" />
+    <ClCompile Include="..\MiniSys\src\core\SoftwareScanner.cpp" />
+    <ClCompile Include="..\MiniSys\src\core\SoftwareCompare.cpp" />
+    <ClCompile Include="..\MiniSys\src\core\ReportHtml.cpp" />
+    <!-- v2.29: C++/WinRT needs C++20; this is the only translation unit that uses it. -->
+    <ClCompile Include="..\MiniSys\src\platform\AppxPackages.cpp">
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalIncludeDirectories>$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\cppwinrt;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="..\MiniSys\src\core\FolderTreeScanner.cpp" />
     <ClCompile Include="..\MiniSys\src\util\FastWalk.cpp" />
     <ClCompile Include="..\MiniSys\src\ui\Presenters.cpp" />
+    <ClCompile Include="..\MiniSys\src\ui\SoftwarePresenter.cpp" />
+    <ClCompile Include="..\MiniSys\src\ui\Dashboard.cpp" />
     <ClCompile Include="..\MiniSys\src\ui\Layout.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

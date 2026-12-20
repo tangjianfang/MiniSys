@@ -32,7 +32,8 @@ public:
     void SetWindow(HWND hwnd) { hwnd_ = hwnd; }
 
     enum class TaskKind { None = 0, Scanning = 1, Executing = 2, Searching = 3,
-                          Verifying = 4, Previewing = 5, FolderExpand = 6 };
+                          Verifying = 4, Previewing = 5, FolderExpand = 6,
+                          Exporting = 7 };   // v2.29: 软件清单 export / compare
 
     bool IsBusy() const { return taskKind_.load() != 0; }
     bool IsScanning() const { return taskKind_.load() == static_cast<int>(TaskKind::Scanning); }
@@ -46,6 +47,9 @@ public:
     // B-3 (review-03): idle maintenance runs as Verifying — the UI needs to
     // tell it apart so a returning user can cancel it (never their scans).
     bool IsVerifying() const { return taskKind_.load() == static_cast<int>(TaskKind::Verifying); }
+    // v2.29: a 软件清单 export / migration compare is running (a live scan
+    // takes seconds) — not cancellable, but browsing stays free.
+    bool IsExporting() const { return taskKind_.load() == static_cast<int>(TaskKind::Exporting); }
     void CancelScan() { cancelScan_.store(true); }
 
     // v2.24 (r7 X-5): the tab a finished scan was STARTED for —
@@ -102,6 +106,12 @@ public:
     };
     bool FolderChildrenAsync(const std::wstring& dir);
 
+    // v2.29: run `body` on the single worker as an Exporting task. The body
+    // posts its own result (the caller knows what to deliver); an exception
+    // inside it posts WM_APP_EXPORT_DONE so the UI never stays locked.
+    // Returns false when another task is running.
+    bool RunExportAsync(std::function<void()> body);
+
     // ---- execution -------------------------------------------------------
     struct ExecuteReport {
         int succeeded = 0;
@@ -136,6 +146,9 @@ public:
     // REVIEW-UI P1 (04-2): worker-side locked store (replaces the unlocked
     // MutableResults escape hatch that raced RunPlan).
     void StoreResults(TabId tab, std::vector<ScanItem> items);
+    // v2.29: write a tab's current rows to its on-disk cache (after the UI
+    // changed them in place — 软件清单's 归类).
+    void PersistResults(TabId tab);
 
     // v2.5 cached results: when was this tab last scanned (FILETIME ticks),
     // and did the current list come from the on-disk cache? Per-tab — each

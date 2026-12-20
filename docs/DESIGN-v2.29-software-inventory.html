@@ -1,0 +1,1022 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="tech-doc-source" content="sha256-20d427ed507b02e3">
+<title>RFC: v2.29 软件清单与换机迁移核对</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--fg:#1f2328;--muted:#59636e;--line:#d8dee4;--soft:#f6f8fa;--link:#0969da;--code-fg:#0a6a7a;--mark:#ffec99;
+--tk-comment:#59636e;--tk-keyword:#cf222e;--tk-string:#0a3069;--tk-number:#0550ae;--tk-fn:#6639ba;--tk-var:#953800;--tk-tag:#116329;--tk-del:#82071e;
+--info-bg:#ddf4ff;--info-fg:#0550ae;--info-bd:#b6e3ff;--success-bg:#dafbe1;--success-fg:#116329;--success-bd:#aceebb;
+--warn-bg:#fff8c5;--warn-fg:#7d4e00;--warn-bd:#eac54f;--danger-bg:#ffebe9;--danger-fg:#a40e26;--danger-bd:#ffcecb;
+--neutral-bg:#eaeef2;--neutral-fg:#424a53;--neutral-bd:#d0d7de;--accent-bg:#fbefff;--accent-fg:#6639ba;--accent-bd:#e2c5ff}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.7 -apple-system,"Segoe UI","Microsoft YaHei","PingFang SC","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;text-wrap:pretty;text-autospace:normal}
+html:lang(zh-CN) body{font-size:16px}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.content p a,.content li a,.content td a,.callout a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.content p a:hover,.content li a:hover,.content td a:hover,.callout a:hover{text-decoration-thickness:2px}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--bg);padding:6px 12px;z-index:10}.skip:focus{left:8px}
+.progress{display:none}
+@supports (animation-timeline:scroll()){.progress{display:block;position:sticky;top:0;z-index:5;height:3px;margin-bottom:-3px;background:var(--link);transform:scaleX(0);transform-origin:0 50%;animation:adoc-progress linear both;animation-timeline:scroll(root block)}
+@keyframes adoc-progress{to{transform:scaleX(1)}}}
+.layout{position:relative;display:grid;grid-template-columns:auto minmax(0,1120px);justify-content:center;gap:48px;padding:32px 32px 72px;align-items:start}
+nav.sidebar{position:sticky;top:24px;width:210px;min-width:150px;max-width:min(560px,45vw);max-height:calc(100vh - 48px);overflow:auto;resize:horizontal;font-size:13px;padding-right:8px}
+.js nav.sidebar{resize:none}
+.resizer{position:absolute;top:0;bottom:0;width:12px;cursor:col-resize;touch-action:none;user-select:none;z-index:3}
+.resizer::after{content:"";position:absolute;top:24px;bottom:24px;left:5px;width:2px;border-radius:1px;background:transparent}
+.resizer:hover::after,.resizer:focus-visible::after,.dragging .resizer::after{background:var(--link)}
+.resizer:focus-visible{outline:none}
+.dragging,.dragging *{cursor:col-resize!important;user-select:none!important}
+.toc-toggle{position:absolute;opacity:0;width:0;height:0}
+.nav-title{cursor:pointer}
+.toc-toggle:focus-visible~.nav-title{outline:2px solid var(--link);outline-offset:2px}
+nav.sidebar .nav-title{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:6px}
+nav.sidebar ol{list-style:none;margin:0;padding:0;counter-reset:n}
+nav.sidebar li{counter-increment:n}
+nav.sidebar a{display:block;padding:3px 0;color:var(--muted);line-height:1.45}
+.numbered nav.sidebar a::before{content:counter(n) ".";display:inline-block;min-width:1.7em}
+nav.sidebar a:hover{color:var(--link);text-decoration:none}
+nav.sidebar a[aria-current]{color:var(--link);font-weight:600}
+nav.sidebar ol.sub{margin:0 0 4px 1.2em;counter-reset:m}
+nav.sidebar ol.sub li{counter-increment:m}
+nav.sidebar ol.sub a{font-size:12.5px;padding:2px 0}
+.numbered nav.sidebar ol.sub a::before{content:counter(n) "." counter(m);min-width:2.5em}
+main{min-width:0}
+.hero{padding:0 0 14px;border-bottom:1px solid var(--line)}
+.hero h1{margin:0 0 8px;font-size:28px;line-height:1.3;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.chip:not(:last-child)::after{content:"·";margin:0 .6em}
+.chip b{font-weight:600;margin-right:.4em}
+.chip .age.stale{font-weight:600;color:var(--warn-fg)}
+.hero code{font-size:.92em}
+.statusbar{display:flex;flex-wrap:wrap;column-gap:1.3em;row-gap:2px;margin-top:8px;font-size:13px}
+.stat{color:var(--fg);white-space:nowrap}a.stat:hover{text-decoration:underline}
+.stat b{font-weight:600}.stat.danger b{color:var(--danger-fg)}.stat.warn b{color:var(--warn-fg)}.stat.accent b{color:var(--accent-fg)}
+.content{counter-reset:sec;padding:0}
+.content>p,.content>ul,.content>ol,.content>details>p,.content>details>ul{max-width:41em}
+html:lang(en) .content>p,html:lang(en) .content>ul,html:lang(en) .content>ol,html:lang(en) .content>details>p,html:lang(en) .content>details>ul{max-width:36em}
+h1,h2,h3,h4{line-height:1.3;color:var(--fg);font-weight:600;text-wrap:balance}
+.content h2{counter-increment:sec;counter-reset:sub;font-size:22px;margin:2em 0 .6em;padding-bottom:.3em;border-bottom:1px solid var(--line)}
+.numbered .content h2::before{content:counter(sec) ".";margin-right:.45em;color:var(--muted);font-weight:400}
+.content h3{counter-increment:sub;font-size:17px;margin:1.6em 0 .5em}
+.numbered .content h3::before{content:counter(sec) "." counter(sub);margin-right:.45em;color:var(--muted);font-weight:400}
+.content h4{font-size:15px;margin:1.3em 0 .4em}
+.anchor{margin-left:.4em;opacity:0;font-weight:400;font-size:.8em;color:var(--muted)}
+h2:hover .anchor,h3:hover .anchor,.anchor:focus{opacity:1}
+p,ul,ol,pre,figure,.tbl,.callout,details{margin:0 0 1em}
+li{margin:.25em 0}
+p.sub{margin:1.4em 0 .4em}
+p.caption{margin-top:-.2em;color:var(--muted);font-size:14px}
+.fig-no{font-weight:600;color:var(--fg)}
+p.caption .fig-title{color:var(--fg)}
+.fig-legend{display:flex;flex-wrap:wrap;gap:4px 16px;width:min(100%,calc(var(--w) + 18px));margin:0 auto;padding:8px 16px;border:1px solid var(--line);border-top:0;background:var(--soft);font-size:12.5px;line-height:1.5;color:var(--fg)}
+.fig-legend .lg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.fig-legend .sw{display:inline-block;width:18px;height:12px;border:1.5px solid;border-radius:2px}
+.fig-legend .sw.pill{border-radius:6px;background:#fff;border-color:#334155}
+.fig-legend .sw.dash{border-style:dashed}
+.fig-legend .ln{display:inline-block;width:22px;height:0;border-top:2px solid #6e7781}
+.fig-legend .ln.dash{border-top:2px dashed #8b949e}
+.fig.has-legend figure.mermaid-figure{margin-bottom:0;border-radius:6px 6px 0 0}
+.fig.has-legend .fig-legend{border-radius:0 0 6px 6px}
+.tab-no{margin:1.2em 0 .3em;font-size:13px;font-weight:600;color:var(--muted)}
+code{font:.9em/1.4 Consolas,"Cascadia Mono",monospace;color:var(--code-fg)}
+pre{position:relative;background:var(--soft);padding:12px 16px;border-radius:6px;overflow-x:auto;border:1px solid var(--line);line-height:1.5}
+pre code{color:inherit}
+pre[data-lang]::after{content:attr(data-lang);position:absolute;top:6px;right:10px;font-size:11px;line-height:1;color:var(--muted)}
+.tk-file{color:var(--tk-tag)}.tk-flag,.tk-num,.tk-const,.tk-lit{color:var(--tk-number)}.tk-fn{color:var(--tk-fn)}.tk-var{color:var(--tk-var)}.tk-str{color:var(--tk-string)}.tk-arg{color:var(--fg)}.tk-op,.tk-kw{color:var(--tk-keyword)}
+.hljs-comment,.hljs-quote{color:var(--tk-comment)}
+.hljs-keyword,.hljs-doctag,.hljs-template-tag,.hljs-meta,.hljs-meta .hljs-keyword{color:var(--tk-keyword)}
+.hljs-string,.hljs-regexp,.hljs-meta .hljs-string{color:var(--tk-string)}
+.hljs-number,.hljs-literal,.hljs-symbol,.hljs-bullet,.hljs-attr,.hljs-attribute,.hljs-property,.hljs-selector-id,.hljs-selector-class,.hljs-selector-attr{color:var(--tk-number)}
+.hljs-title,.hljs-title.function_,.hljs-built_in{color:var(--tk-fn)}
+.hljs-title.class_,.hljs-type,.hljs-variable,.hljs-template-variable{color:var(--tk-var)}
+.hljs-name,.hljs-tag,.hljs-selector-tag{color:var(--tk-tag)}
+.hljs-section{color:var(--tk-number);font-weight:600}.hljs-strong{font-weight:600}.hljs-emphasis{font-style:italic}
+.hljs-addition{color:var(--tk-tag);background:var(--success-bg)}.hljs-deletion{color:var(--tk-del);background:var(--danger-bg)}
+blockquote{margin:0 0 1em;padding:0 1em;color:var(--muted);border-left:3px solid var(--line)}
+hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+strong{font-weight:600}
+strong.kw{text-decoration:underline;text-decoration-color:var(--mark);text-decoration-thickness:.5em;text-underline-offset:-.3em;text-decoration-skip-ink:none}
+mark{padding:0 .2em;border-radius:3px;background:var(--mark);color:inherit}
+kbd{padding:.1em .45em;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--soft);font:.85em Consolas,"Cascadia Mono",monospace}
+p.lead,ul.lead,ol.lead{border-left:3px solid var(--link);font-size:16px}
+p.lead{padding-left:14px}
+ul.lead,ol.lead{padding-left:2.2em}
+td.key{font-weight:600}
+.callout{padding:10px 14px;background:var(--soft);border-left:3px solid var(--neutral-fg);border-radius:0 6px 6px 0;color:var(--fg)}
+.content>.callout{max-width:44em}
+.callout>*:last-child{margin-bottom:0}
+.callout p{max-width:none}
+.callout-title{margin-bottom:4px;font-size:14px;font-weight:600;color:var(--neutral-fg)}
+.callout.note{border-left-color:var(--info-fg)}.callout.note .callout-title{color:var(--info-fg)}
+.callout.key,.callout.action{padding:12px 16px;border-left-width:4px;font-size:16px}
+.callout.key .callout-title,.callout.action .callout-title{font-size:15px}
+.callout.key{background:var(--info-bg);border-left-color:var(--link)}.callout.key .callout-title{color:var(--info-fg)}
+.callout.action{background:var(--accent-bg);border-left-color:var(--accent-fg)}.callout.action .callout-title{color:var(--accent-fg)}
+.callout.tip,.callout.tldr{background:var(--success-bg);border-left-color:var(--success-fg)}.callout.tip .callout-title,.callout.tldr .callout-title{color:var(--success-fg)}
+.callout.important{background:var(--accent-bg);border-left-color:var(--accent-fg)}.callout.important .callout-title{color:var(--accent-fg)}
+.callout.warning{background:var(--warn-bg);border-left-color:var(--warn-fg)}.callout.warning .callout-title{color:var(--warn-fg)}
+.callout.caution{background:var(--danger-bg);border-left-color:var(--danger-fg)}.callout.caution .callout-title{color:var(--danger-fg)}
+.callout.tldr ul{margin:.2em 0 .3em;padding-left:1.2em}
+details.basis{padding:2px 0 2px 12px;border-left:3px solid var(--line);color:var(--muted);font-size:14px}
+details.basis summary{cursor:pointer;font-weight:600}
+details.basis[open] summary{margin-bottom:4px}
+details.fold{margin:2em 0 1em;border-top:1px solid var(--line)}
+details.fold>summary{cursor:pointer;list-style:none}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary h2{display:flex;align-items:baseline;margin:0;padding:.6em 0;border:0;font-size:18px}
+details.fold>summary h2::after{content:"▸";margin-left:.5em;color:var(--muted);font-size:.75em}
+details.fold[open]>summary h2::after{content:"▾"}
+.tbl{overflow-x:auto}
+.tbl table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.55}
+.tbl th{padding:8px 12px;border:1px solid var(--line);background:var(--soft);font-weight:600;text-align:left;white-space:nowrap}
+.tbl td{padding:8px 12px;border:1px solid var(--line);vertical-align:top}
+.tbl th.num{text-align:right}
+.tbl td.num{text-align:right;font-variant-numeric:tabular-nums}
+.tbl code{font-size:.88em;overflow-wrap:break-word}
+.tbl td.fit,.tbl th.fit{white-space:nowrap}
+.cell-list{margin:0;padding-left:1.15em}
+.cell-list li{margin:.2em 0}
+td.id{font-weight:600;white-space:nowrap}
+.tag{display:inline-block;padding:0 8px;border:1px solid var(--neutral-bd);border-radius:4px;background:var(--neutral-bg);color:var(--neutral-fg);font-size:12px;font-weight:600;line-height:1.7;white-space:nowrap}
+.tone-info{background:var(--info-bg);color:var(--info-fg);border-color:var(--info-bd)}
+.tone-success{background:var(--success-bg);color:var(--success-fg);border-color:var(--success-bd)}
+.tone-warn{background:var(--warn-bg);color:var(--warn-fg);border-color:var(--warn-bd)}
+.tone-danger{background:var(--danger-bg);color:var(--danger-fg);border-color:var(--danger-bd)}
+.tone-accent{background:var(--accent-bg);color:var(--accent-fg);border-color:var(--accent-bd)}
+.tag.verdict{padding:1px 12px;font-size:14px}
+.status-note{display:block;margin-top:4px;font-size:12.5px;color:var(--muted)}
+.infer{border-bottom:1px dotted var(--warn-fg);cursor:help}
+ul.tasks{list-style:none;padding-left:.2em}
+li.task::before{content:"☐";margin-right:.55em;color:var(--muted)}
+li.task.done::before{content:"☑";color:var(--success-fg)}
+figure.mermaid-figure,pre.mermaid{margin:1.2em 0;padding:16px 8px;overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:#fff;color:#1f2937;text-align:center}
+figure.mermaid-figure svg{max-width:100%;height:auto}
+.fig{position:relative}
+.fig figure.mermaid-figure{width:min(100%,calc(var(--w) + 18px));margin:1.2em auto}
+.fig figure.mermaid-figure svg{width:min(100%,var(--w));max-height:max(85vh,calc(var(--h)*.7));max-width:none!important;height:auto;display:block;margin:0 auto}
+.fig-toggle:checked~figure.mermaid-figure svg{width:var(--w);max-height:none}
+.fig .fig-zoom{display:block!important;width:max-content;margin:-.6em auto 1.2em;padding:1px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--muted);font-size:12px;line-height:1.6;cursor:pointer}
+.fig .fig-zoom::after{content:attr(data-off)}
+.fig-toggle:checked~.fig-zoom::after{content:attr(data-on)}
+.fig .fig-zoom:hover{color:var(--link);border-color:var(--link)}
+.fig-toggle:focus-visible~.fig-zoom{outline:2px solid var(--link);outline-offset:2px}
+.mermaid-error{text-align:left;color:#b42318;background:#fef3f2;border:1px solid #fecdca}
+footer{margin-top:48px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+@media (max-width:1000px){.resizer{display:none}.layout{grid-template-columns:1fr;gap:16px;padding:20px 16px}main{display:contents}.hero{order:0;min-width:0}nav.sidebar{order:1;position:static;width:auto!important;max-width:none;max-height:none;resize:none;padding-bottom:12px;border-bottom:1px solid var(--line)}.content{order:2;min-width:0}.toc-toggle:not(:checked)~ol{display:none}.nav-title::after{content:"▸";margin-left:.4em}.toc-toggle:checked~.nav-title::after{content:"▾"}}
+@media print{html{-webkit-print-color-adjust:exact;print-color-adjust:exact}.progress,.resizer,.fig .fig-zoom{display:none!important}.fig figure.mermaid-figure svg{width:min(100%,var(--w))!important;max-height:none!important}body{font-size:11pt}.layout{display:block;padding:0}nav.sidebar,.skip,.anchor{display:none}.hero{border-bottom:2px solid #000}.tbl,figure,.callout,tr,.fig,.fig-legend,p.caption{break-inside:avoid}.fig+p.caption{break-before:avoid}.tab-no,p:has(+ .fig),h3:has(+ p + .fig){break-after:avoid}.tbl{overflow:visible}details.fold{border:0}a{color:inherit}}
+</style>
+</head>
+<body id="top" class="numbered">
+<a class="skip" href="#content">跳到正文</a>
+<div class="progress" aria-hidden="true"></div>
+<div class="layout">
+<nav class="sidebar" aria-label="目录"><input class="toc-toggle" type="checkbox" id="adoc-toc"><label class="nav-title" for="adoc-toc">目录</label><ol><li><a href="#摘要">摘要</a></li><li><a href="#动机">动机</a></li><li><a href="#目标--非目标">目标 / 非目标</a></li><li><a href="#设计方案">设计方案</a><ol class="sub"><li><a href="#数据来源与取舍">数据来源与取舍</a></li><li><a href="#条目模型">条目模型</a></li><li><a href="#身份键名称规范化">身份键：名称规范化</a></li><li><a href="#分类">分类</a></li><li><a href="#迁移核对算法">迁移核对算法</a></li><li><a href="#界面">界面</a></li></ol></li><li><a href="#关键流程">关键流程</a><ol class="sub"><li><a href="#换机核对新电脑上一条命令完成">换机核对：新电脑上一条命令完成</a></li><li><a href="#清单页只读由四层保证">清单页只读由四层保证</a></li></ol></li><li><a href="#备选方案">备选方案</a></li><li><a href="#兼容性与迁移">兼容性与迁移</a></li><li><a href="#风险--未决问题">风险 / 未决问题</a></li><li><a href="#上线与测试">上线与测试</a></li><li><a href="#评审清单">评审清单</a></li><li><a href="#待确认项">待确认项</a></li><li><a href="#术语表">术语表</a></li><li><a href="#附录-a官方依据">附录 A：官方依据</a></li><li><a href="#附录-b快照-json-结构">附录 B：快照 JSON 结构</a></li></ol></nav>
+<main>
+<header class="hero"><h1>RFC: v2.29 软件清单与换机迁移核对</h1><div class="chips"><span class="chip"><b>类型</b>rfc</span><span class="chip"><b>模式</b>Mixed</span><span class="chip"><b>状态</b>Accepted</span><span class="chip"><b>代码基线</b><code>b1cf907</code></span><span class="chip"><b>最后核对</b>2026-12-20 <span class="age">· 今天核对</span></span><span class="chip"><b>范围</b><code>MiniSys/src</code>, <code>skills/</code></span><span class="chip">约 12 分钟读完</span></div><div class="statusbar"><a class="stat info" href="#风险--未决问题"><b>8</b> 未决</a><a class="stat accent" href="#待确认项"><b>3</b> 待确认</a></div></header>
+<div class="content" id="content">
+
+
+<blockquote>
+<p>实施说明：本文已按 v2.29 build 161（2026-12-20）实现，下文按最终实现同步过一遍。与最初草案的差别集中在
+「身份键」「界面」「兼容性」三节和风险表新增的 R-106～R-108；实施中由测试和真机实跑抓到的缺陷记在
+<code class="tk-file">docs/evolve-log.md</code> Round 7。</p>
+</blockquote>
+<h2 id="摘要">摘要<a class="anchor" href="#摘要" aria-label="链接到本节">#</a></h2>
+<p class="lead">本机 3 个注册表根里有 484 条带名称的安装记录，其中 356 条是 <code>SystemComponent=1</code> 的隐藏组件。
+方案新增只读的「软件清单」页：枚举用户可见的安装项，自动分类，看板展示，并导出快照 JSON。
+换机时两份快照经 <code>compare</code> 逐项核对，产出缺失 / 版本不同 / 新增清单。</p>
+<div class="callout tldr"><div class="callout-title">TL;DR</div><ul>
+<li>数据源是注册表 Uninstall 键加 <code class="tk-fn">PackageManager.FindPackagesForUser("")</code>，后者不需要管理员权限。</li>
+<li>清单页只读：没有复选框和执行按钮，条目不进入删除路径全集。</li>
+<li>身份键是去掉版本号的规范化名称，两台电脑按它一对一匹配。</li>
+<li>报表是自包含 HTML，模板内嵌在 exe 里，新电脑只需拷一个 <code class="tk-file">MiniSys.exe</code>（它动态链接 VC++ 运行库，全新系统要先装，见 R-106）。</li>
+<li>原型见 <code class="tk-file">docs/prototype/v2.29-software-inventory.html</code>，可直接点击操作。</li>
+</ul></div>
+
+<h2 id="动机">动机<a class="anchor" href="#动机" aria-label="链接到本节">#</a></h2>
+<p>用户要换一台新电脑，需要确认旧电脑上的软件在新电脑上都装齐了。
+现有的「应用迁移」页不能当清单用：它为“迁移到其他盘”服务，会丢弃大量条目。</p>
+<p class="tab-no">表 1</p><div class="tbl" id="tab-1"><table>
+<thead>
+<tr>
+<th>证据</th>
+<th>事实</th>
+<th>对清单的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="tk-file">MiniSys/src/core/AppScanner.cpp:84</code></td>
+<td>没有 <code>InstallLocation</code> 就跳过</td>
+<td>本机 484 条里 400 条没有安装位置，会被丢弃</td>
+</tr>
+<tr>
+<td><code class="tk-file">MiniSys/src/core/AppScanner.cpp:139</code></td>
+<td>小于 50 MB 的条目不显示</td>
+<td>小工具全都不见</td>
+</tr>
+<tr>
+<td>本机注册表实测</td>
+<td>484 条中 356 条 <code>SystemComponent=1</code></td>
+<td>与系统“已安装的应用”一致，默认应隐藏</td>
+</tr>
+<tr>
+<td>winget 官方文档</td>
+<td><code>winget export</code> 只能导出能匹配到软件源的应用</td>
+<td>需要一份不依赖软件源的独立核对</td>
+</tr>
+</tbody>
+</table></div>
+<p>官方的 <code>winget export</code> / <code>winget import</code> 负责“批量装回去”，本方案负责“核对有没有装齐”，两者互补。</p>
+<h2 id="目标--非目标">目标 / 非目标<a class="anchor" href="#目标--非目标" aria-label="链接到本节">#</a></h2>
+<p class="tab-no">表 2</p><div class="tbl" id="tab-2"><table>
+<thead>
+<tr>
+<th>Goals</th>
+<th>Non-Goals</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>枚举已安装软件：注册表 + 商店应用，带版本、发布者、体积、安装日期</td>
+<td>不做卸载、不改注册表，全程只读</td>
+</tr>
+<tr>
+<td>自动分类，允许用户改分类并记住</td>
+<td>不做 AI 分类，规则表可读可改</td>
+</tr>
+<tr>
+<td>看板：指标 + 分类分布，点击分类可筛选</td>
+<td>不画饼图、不做动画</td>
+</tr>
+<tr>
+<td>导出快照 JSON 与单机分析报表 HTML</td>
+<td>不收集用户数据目录、密钥、许可证</td>
+</tr>
+<tr>
+<td>两份快照逐项核对，生成迁移核对报告</td>
+<td>不自动安装缺失软件（交给 <code>winget import</code>）</td>
+</tr>
+<tr>
+<td>CLI 全部可达，并同步到 skill</td>
+<td>不收集开发环境（全局包、扩展），列入后续演进</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="设计方案">设计方案<a class="anchor" href="#设计方案" aria-label="链接到本节">#</a></h2>
+<p>图例：颜色只表示归属边界（蓝 = Windows 系统，黄 = MiniSys 进程，灰 = 磁盘文件）。
+实线是主路径，虚线是失败路径，带 🆕 的是本方案新增的节点。</p>
+<div class="fig has-legend" style="--w:515.890625px;--h:766.1318969726562px"><input class="fig-toggle" type="checkbox" id="adoc-fig-1" aria-label="查看原始大小" style="position:absolute;opacity:0;width:0;height:0"><figure id="fig-1" class="mermaid-figure"><svg id="adoc-diagram-1" width="100%" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="flowchart" style="max-width: 515.891px; background-color: white;" viewBox="0 0.000003814697265625 515.890625 766.1318969726562" role="graphics-document document" aria-roledescription="flowchart-v2" aria-describedby="chart-desc-adoc-diagram-1" aria-labelledby="chart-title-adoc-diagram-1"><title id="chart-title-adoc-diagram-1">软件清单的数据从哪里来、到哪里去</title><desc id="chart-desc-adoc-diagram-1">四个只读数据源汇成一份清单，清单落成快照和报表，两份快照做核对。</desc><style>#adoc-diagram-1{font-size:14px;fill:#111827;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#adoc-diagram-1 .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#adoc-diagram-1 .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#adoc-diagram-1 .error-icon{fill:#ffffff;}#adoc-diagram-1 .error-text{fill:#000000;stroke:#000000;}#adoc-diagram-1 .edge-thickness-normal{stroke-width:1px;}#adoc-diagram-1 .edge-thickness-thick{stroke-width:3.5px;}#adoc-diagram-1 .edge-pattern-solid{stroke-dasharray:0;}#adoc-diagram-1 .edge-thickness-invisible{stroke-width:0;fill:none;}#adoc-diagram-1 .edge-pattern-dashed{stroke-dasharray:3;}#adoc-diagram-1 .edge-pattern-dotted{stroke-dasharray:2;}#adoc-diagram-1 .marker{fill:#6e7781;stroke:#6e7781;}#adoc-diagram-1 .marker.cross{stroke:#6e7781;}#adoc-diagram-1 svg{font-size:14px;}#adoc-diagram-1 p{margin:0;}#adoc-diagram-1 .label{color:#111827;}#adoc-diagram-1 .cluster-label text{fill:#000000;}#adoc-diagram-1 .cluster-label span{color:#000000;}#adoc-diagram-1 .cluster-label span p{background-color:transparent;}#adoc-diagram-1 .label text,#adoc-diagram-1 span{fill:#111827;color:#111827;}#adoc-diagram-1 .node rect,#adoc-diagram-1 .node circle,#adoc-diagram-1 .node ellipse,#adoc-diagram-1 .node polygon,#adoc-diagram-1 .node path{fill:#f3f4f6;stroke:#6b7280;stroke-width:1px;}#adoc-diagram-1 .rough-node .label text,#adoc-diagram-1 .node .label text,#adoc-diagram-1 .image-shape .label,#adoc-diagram-1 .icon-shape .label{text-anchor:middle;}#adoc-diagram-1 .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#adoc-diagram-1 .rough-node .label,#adoc-diagram-1 .node .label,#adoc-diagram-1 .image-shape .label,#adoc-diagram-1 .icon-shape .label{text-align:center;}#adoc-diagram-1 .node.clickable{cursor:pointer;}#adoc-diagram-1 .root .anchor path{fill:#6e7781!important;stroke-width:0;stroke:#6e7781;}#adoc-diagram-1 .arrowheadPath{fill:#0b0b0b;}#adoc-diagram-1 .edgePaths .path{stroke:#6e7781;stroke-width:1px;}#adoc-diagram-1 .flowchart-link{stroke:#6e7781;fill:none;}#adoc-diagram-1 .edgeLabel{background-color:#ffffff;text-align:center;}#adoc-diagram-1 .edgeLabel p{background-color:#ffffff;}#adoc-diagram-1 .edgeLabel rect{opacity:0.5;background-color:#ffffff;fill:#ffffff;}#adoc-diagram-1 .labelBkg{background-color:rgba(255, 255, 255, 0.5);}#adoc-diagram-1 .cluster rect{fill:#ffffff;stroke:hsl(0, 0%, 90%);stroke-width:1px;}#adoc-diagram-1 .cluster text{fill:#000000;}#adoc-diagram-1 .cluster span{color:#000000;}#adoc-diagram-1 .node .collapsed-indicator{fill:hsl(0, 0%, 90%);stroke:none;opacity:0.6;}#adoc-diagram-1 .node .collapsed-separator{stroke:hsl(0, 0%, 90%);stroke-width:0.75px;}#adoc-diagram-1 div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-size:12px;background:#ffffff;border:1px solid hsl(0, 0%, 90%);border-radius:2px;pointer-events:none;z-index:100;}#adoc-diagram-1 .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#111827;}#adoc-diagram-1 rect.text{fill:none;stroke-width:0;}#adoc-diagram-1 .icon-shape,#adoc-diagram-1 .image-shape{background-color:#ffffff;text-align:center;}#adoc-diagram-1 .icon-shape p,#adoc-diagram-1 .image-shape p{background-color:#ffffff;padding:2px;}#adoc-diagram-1 .icon-shape .label rect,#adoc-diagram-1 .image-shape .label rect{opacity:0.5;background-color:#ffffff;fill:#ffffff;}#adoc-diagram-1 .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#adoc-diagram-1 .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#adoc-diagram-1 .node .neo-node{stroke:#6b7280;}#adoc-diagram-1 [data-look="neo"].node rect,#adoc-diagram-1 [data-look="neo"].cluster rect,#adoc-diagram-1 [data-look="neo"].node polygon{stroke:url(#adoc-diagram-1-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-1 [data-look="neo"].swimlane.cluster rect{filter:none;}#adoc-diagram-1 [data-look="neo"].node path{stroke:url(#adoc-diagram-1-gradient);stroke-width:1px;}#adoc-diagram-1 [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-1 [data-look="neo"].node .neo-line path{stroke:#6b7280;filter:none;}#adoc-diagram-1 [data-look="neo"].node circle{stroke:url(#adoc-diagram-1-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-1 [data-look="neo"].node circle .state-start{fill:#000000;}#adoc-diagram-1 [data-look="neo"].icon-shape .icon{fill:url(#adoc-diagram-1-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-1 [data-look="neo"].icon-shape .icon-neo path{stroke:url(#adoc-diagram-1-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-1 :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}#adoc-diagram-1 .main&gt;*{fill:rgb(250, 236, 204)!important;stroke:rgb(198, 137, 0)!important;color:rgb(101, 70, 0)!important;}#adoc-diagram-1 .main span{fill:rgb(250, 236, 204)!important;stroke:rgb(198, 137, 0)!important;color:rgb(101, 70, 0)!important;}#adoc-diagram-1 .main tspan{fill:rgb(101, 70, 0)!important;}#adoc-diagram-1 .outside&gt;*{fill:rgb(243, 244, 246)!important;stroke:rgb(127, 127, 127)!important;color:rgb(80, 80, 80)!important;}#adoc-diagram-1 .outside span{fill:rgb(243, 244, 246)!important;stroke:rgb(127, 127, 127)!important;color:rgb(80, 80, 80)!important;}#adoc-diagram-1 .outside tspan{fill:rgb(80, 80, 80)!important;}#adoc-diagram-1 .renderer&gt;*{fill:rgb(194, 221, 237)!important;stroke:rgb(0, 114, 178)!important;color:rgb(0, 68, 107)!important;}#adoc-diagram-1 .renderer span{fill:rgb(194, 221, 237)!important;stroke:rgb(0, 114, 178)!important;color:rgb(0, 68, 107)!important;}#adoc-diagram-1 .renderer tspan{fill:rgb(0, 68, 107)!important;}</style><g><marker id="adoc-diagram-1_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto"><path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-1_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"/></marker><marker id="adoc-diagram-1_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"/></marker><g class="root"><g class="clusters"/><g class="edgePaths"><path d="M78.18,77.536L78.18,86.543C78.18,95.549,78.18,113.561,94.315,128.942C110.45,144.323,142.72,157.073,158.856,163.448L174.991,169.823" id="adoc-diagram-1-L_U_M_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_U_M_0" data-points="W3sieCI6NzguMTc5Njg3NSwieSI6NzcuNTM2NDY0NjkxMTYyMTF9LHsieCI6NzguMTc5Njg3NSwieSI6MTMxLjU3MjkyOTM4MjMyNDIyfSx7IngiOjE3OC43MTA5Mzc1LCJ5IjoxNzEuMjkyOTk4MjAxMjY5NjV9XQ==" data-look="classic" marker-end="url(#adoc-diagram-1_flowchart-v2-pointEnd)"/><path d="M232.57,96.073L232.57,101.99C232.57,107.906,232.57,119.74,232.57,130.906C232.57,142.073,232.57,152.573,232.57,157.823L232.57,163.073" id="adoc-diagram-1-L_R_M_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_R_M_0" data-points="W3sieCI6MjMyLjU3MDMxMjUsInkiOjk2LjA3MjkyOTM4MjMyNDIyfSx7IngiOjIzMi41NzAzMTI1LCJ5IjoxMzEuNTcyOTI5MzgyMzI0MjJ9LHsieCI6MjMyLjU3MDMxMjUsInkiOjE2Ny4wNzI5MjkzODIzMjQyMn1d" data-look="classic" marker-end="url(#adoc-diagram-1_flowchart-v2-pointEnd)"/><path d="M412.336,88.036L412.336,95.293C412.336,102.549,412.336,117.061,391.983,131.223C371.63,145.386,330.924,159.199,310.571,166.105L290.218,173.011" id="adoc-diagram-1-L_P_M_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_P_M_0" data-points="W3sieCI6NDEyLjMzNTkzNzUsInkiOjg4LjAzNjQ2NDY5MTE2MjExfSx7IngiOjQxMi4zMzU5Mzc1LCJ5IjoxMzEuNTcyOTI5MzgyMzI0MjJ9LHsieCI6Mjg2LjQyOTY4NzUsInkiOjE3NC4yOTY3ODg1NzM5ODAwMn1d" data-look="classic" marker-end="url(#adoc-diagram-1_flowchart-v2-pointEnd)"/><path d="M232.57,218.073L232.57,223.99C232.57,229.906,232.57,241.74,232.57,252.906C232.57,264.073,232.57,274.573,232.57,279.823L232.57,285.073" id="adoc-diagram-1-L_M_L_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_M_L_0" data-points="W3sieCI6MjMyLjU3MDMxMjUsInkiOjIxOC4wNzI5MjkzODIzMjQyMn0seyJ4IjoyMzIuNTcwMzEyNSwieSI6MjUzLjU3MjkyOTM4MjMyNDIyfSx7IngiOjIzMi41NzAzMTI1LCJ5IjoyODkuMDcyOTI5MzgyMzI0Mn1d" data-look="classic" marker-end="url(#adoc-diagram-1_flowchart-v2-pointEnd)"/><path d="M232.57,340.073L232.57,345.99C232.57,351.906,232.57,363.74,232.57,374.906C232.57,386.073,232.57,396.573,232.57,401.823L232.57,407.073" id="adoc-diagram-1-L_L_F_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_L_F_0" data-points="W3sieCI6MjMyLjU3MDMxMjUsInkiOjM0MC4wNzI5MjkzODIzMjQyfSx7IngiOjIzMi41NzAzMTI1LCJ5IjozNzUuNTcyOTI5MzgyMzI0Mn0seyJ4IjoyMzIuNTcwMzEyNSwieSI6NDExLjA3MjkyOTM4MjMyNDJ9XQ==" data-look="classic" marker-end="url(#adoc-diagram-1_flowchart-v2-pointEnd)"/><path d="M232.57,489.572L232.57,495.489C232.57,501.405,232.57,513.239,232.57,524.405C232.57,535.572,232.57,546.072,232.57,551.322L232.57,556.572" id="adoc-diagram-1-L_F_C_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_F_C_0" data-points="W3sieCI6MjMyLjU3MDMxMjUsInkiOjQ4OS41NzE5NzU3MDgwMDc4fSx7IngiOjIzMi41NzAzMTI1LCJ5Ijo1MjUuMDcxOTc1NzA4MDA3OH0seyJ4IjoyMzIuNTcwMzEyNSwieSI6NTYwLjU3MTk3NTcwODAwNzh9XQ==" data-look="classic" marker-end="url(#adoc-diagram-1_flowchart-v2-pointEnd)"/><path d="M232.57,611.572L232.57,617.489C232.57,623.405,232.57,635.239,232.57,646.405C232.57,657.572,232.57,668.072,232.57,673.322L232.57,678.572" id="adoc-diagram-1-L_C_H_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_C_H_0" data-points="W3sieCI6MjMyLjU3MDMxMjUsInkiOjYxMS41NzE5NzU3MDgwMDc4fSx7IngiOjIzMi41NzAzMTI1LCJ5Ijo2NDcuMDcxOTc1NzA4MDA3OH0seyJ4IjoyMzIuNTcwMzEyNSwieSI6NjgyLjU3MTk3NTcwODAwNzh9XQ==" data-look="classic" marker-end="url(#adoc-diagram-1_flowchart-v2-pointEnd)"/></g><g class="edgeLabels"><g class="edgeLabel" transform="translate(78.1796875, 131.57292938232422)"><g class="label" data-id="L_U_M_0" transform="translate(-51.2890625, -10.5)"><foreignObject width="102.578125" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>scan / inventory</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(232.5703125, 131.57292938232422)"><g class="label" data-id="L_R_M_0" transform="translate(-14, -10.5)"><foreignObject width="28" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>读取</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(412.3359375, 131.57292938232422)"><g class="label" data-id="L_P_M_0" transform="translate(-14, -10.5)"><foreignObject width="28" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>枚举</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(232.5703125, 253.57292938232422)"><g class="label" data-id="L_M_L_0" transform="translate(-42.890625, -10.5)"><foreignObject width="85.78125" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>归一化 + 分类</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(232.5703125, 375.5729293823242)"><g class="label" data-id="L_L_F_0" transform="translate(-14, -10.5)"><foreignObject width="28" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>写出</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(232.5703125, 525.0719757080078)"><g class="label" data-id="L_F_C_0" transform="translate(-28, -10.5)"><foreignObject width="56" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>两份快照</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(232.5703125, 647.0719757080078)"><g class="label" data-id="L_C_H_0" transform="translate(-14, -10.5)"><foreignObject width="28" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>写出</p></span></div></foreignObject></g></g></g><g class="nodes"><g class="node default renderer" id="adoc-diagram-1-flowchart-U-0" data-look="classic" transform="translate(78.1796875, 52.03646469116211)"><rect class="basic label-container" style="fill:#c2dded !important;stroke:#0072b2 !important" x="-70.1796875" y="-25.5" width="140.359375" height="51"/><g class="label" style="color:#00446b !important" transform="translate(-40.1796875, -10.5)"><rect/><foreignObject width="80.359375" height="21"><div style="color: rgb(0, 68, 107) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#00446b !important" class="nodeLabel"><p><b>User / caller</b></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-1-flowchart-M-1" data-look="classic" transform="translate(232.5703125, 192.57292938232422)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-53.859375" y="-25.5" width="107.71875" height="51"/><g class="label" style="color:#654600 !important" transform="translate(-23.859375, -10.5)"><rect/><foreignObject width="47.71875" height="21"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>MiniSys</b></p></span></div></foreignObject></g></g><g class="node default renderer" id="adoc-diagram-1-flowchart-R-2" data-look="classic" transform="translate(232.5703125, 52.03646469116211)"><path d="M0,10.357639651511823 a44.2109375,10.357639651511823 0,0,0 88.421875,0 a44.2109375,10.357639651511823 0,0,0 -88.421875,0 l0,67.35763965151182 a44.2109375,10.357639651511823 0,0,0 88.421875,0 l0,-67.35763965151182" class="basic label-container outer-path" style="fill:#c2dded !important;stroke:#0072b2 !important" transform="translate(-44.2109375, -44.036459477267734)"/><g class="label" style="color:#00446b !important" transform="translate(-36.7109375, -11)"><rect/><foreignObject width="73.421875" height="42"><div style="color: rgb(0, 68, 107) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#00446b !important" class="nodeLabel"><p><b>注册表</b><br /><span style="color:#6b7280font-size:12px">Uninstall 键</span></p></span></div></foreignObject></g></g><g class="node default renderer" id="adoc-diagram-1-flowchart-P-4" data-look="classic" transform="translate(412.3359375, 52.03646469116211)"><rect class="basic label-container" style="fill:#c2dded !important;stroke:#0072b2 !important" x="-95.5546875" y="-36" width="191.109375" height="72"/><g class="label" style="color:#00446b !important" transform="translate(-65.5546875, -21)"><rect/><foreignObject width="131.109375" height="42"><div style="color: rgb(0, 68, 107) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#00446b !important" class="nodeLabel"><p><b>PackageManager</b><br /><span style="color:#6b7280font-size:12px">FindPackagesForUser</span></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-1-flowchart-L-7" data-look="classic" transform="translate(232.5703125, 314.5729293823242)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-58" y="-25.5" width="116" height="51"/><g class="label" style="color:#654600 !important" transform="translate(-28, -10.5)"><rect/><foreignObject width="56" height="21"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>软件清单</b></p></span></div></foreignObject></g></g><g class="node default outside" id="adoc-diagram-1-flowchart-F-9" data-look="classic" transform="translate(232.5703125, 450.322452545166)"><path d="M0,14.166350685228318 a81.7265625,14.166350685228318 0,0,0 163.453125,0 a81.7265625,14.166350685228318 0,0,0 -163.453125,0 l0,50.166350685228316 a81.7265625,14.166350685228318 0,0,0 163.453125,0 l0,-50.166350685228316" class="basic label-container outer-path" style="fill:#f3f4f6 !important;stroke:#7f7f7f !important" transform="translate(-81.7265625, -39.24952602784248)"/><g class="label" style="color:#505050 !important" transform="translate(-74.2265625, -0.5)"><rect/><foreignObject width="148.453125" height="21"><div style="color: rgb(80, 80, 80) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#505050 !important" class="nodeLabel"><p><b>快照 JSON / 报表 HTML</b></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-1-flowchart-C-11" data-look="classic" transform="translate(232.5703125, 586.0719757080078)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-83.6015625" y="-25.5" width="167.203125" height="51"/><g class="label" style="color:#654600 !important" transform="translate(-53.6015625, -10.5)"><rect/><foreignObject width="107.203125" height="21"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>compare 核对 🆕</b></p></span></div></foreignObject></g></g><g class="node default outside" id="adoc-diagram-1-flowchart-H-13" data-look="classic" transform="translate(232.5703125, 720.3519515991211)"><path d="M0,13.186650915534553 a69.765625,13.186650915534553 0,0,0 139.53125,0 a69.765625,13.186650915534553 0,0,0 -139.53125,0 l0,49.18665091553456 a69.765625,13.186650915534553 0,0,0 139.53125,0 l0,-49.18665091553456" class="basic label-container outer-path" style="fill:#f3f4f6 !important;stroke:#7f7f7f !important" transform="translate(-69.765625, -37.779976373301835)"/><g class="label" style="color:#505050 !important" transform="translate(-62.265625, -0.5)"><rect/><foreignObject width="124.53125" height="21"><div style="color: rgb(80, 80, 80) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#505050 !important" class="nodeLabel"><p><b>迁移核对报告 HTML</b></p></span></div></foreignObject></g></g></g></g></g><defs><filter id="adoc-diagram-1-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter></defs><defs><filter id="adoc-diagram-1-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter></defs><linearGradient id="adoc-diagram-1-gradient" gradientUnits="objectBoundingBox" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#6b7280" stop-opacity="1"/><stop offset="100%" stop-color="hsl(100, 0%, 85.8823529412%)" stop-opacity="1"/></linearGradient></svg></figure><div class="fig-legend"><span class="lg"><i class="sw" style="background:#c2dded;border-color:#0072b2"></i>renderer</span><span class="lg"><i class="sw" style="background:#faeccc;border-color:#c68900"></i>main</span><span class="lg"><i class="sw" style="background:#f3f4f6;border-color:#7f7f7f"></i>outside</span><span class="lg"><i class="sw" style="background:#ffffff;border-color:#1f2328"></i>new</span></div><label class="fig-zoom" for="adoc-fig-1" data-off="查看原始大小" data-on="适应宽度" style="display:none"></label></div><p class="caption"><span class="fig-no">图 1</span> · <span class="fig-title">软件清单的数据从哪里来、到哪里去</span></p>
+<p>主路径：读取 → 归一化 → 写出 → 核对。<code>FindPackagesForUser</code> 只枚举当前用户的包，不需要管理员权限。</p>
+<p>模块图回答“新增代码放在哪一层”。黄 = MiniSys 进程，灰 = 注册表；虚线框 <code>FB</code> 是失败汇合点，🆕 是新增。</p>
+<div class="fig has-legend" style="--w:557.0078125px;--h:925px"><input class="fig-toggle" type="checkbox" id="adoc-fig-2" aria-label="查看原始大小" style="position:absolute;opacity:0;width:0;height:0"><figure id="fig-2" class="mermaid-figure"><svg id="adoc-diagram-2" width="100%" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="flowchart" style="max-width: 557.008px; background-color: white;" viewBox="0 0 557.0078125 925" role="graphics-document document" aria-roledescription="flowchart-v2" aria-describedby="chart-desc-adoc-diagram-2" aria-labelledby="chart-title-adoc-diagram-2"><title id="chart-title-adoc-diagram-2">v2.29 新增模块及其调用关系</title><desc id="chart-desc-adoc-diagram-2">枚举、分类、对比、报表各自独立成模块，界面与命令行共用同一套核心。</desc><style>#adoc-diagram-2{font-size:14px;fill:#111827;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#adoc-diagram-2 .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#adoc-diagram-2 .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#adoc-diagram-2 .error-icon{fill:#ffffff;}#adoc-diagram-2 .error-text{fill:#000000;stroke:#000000;}#adoc-diagram-2 .edge-thickness-normal{stroke-width:1px;}#adoc-diagram-2 .edge-thickness-thick{stroke-width:3.5px;}#adoc-diagram-2 .edge-pattern-solid{stroke-dasharray:0;}#adoc-diagram-2 .edge-thickness-invisible{stroke-width:0;fill:none;}#adoc-diagram-2 .edge-pattern-dashed{stroke-dasharray:3;}#adoc-diagram-2 .edge-pattern-dotted{stroke-dasharray:2;}#adoc-diagram-2 .marker{fill:#6e7781;stroke:#6e7781;}#adoc-diagram-2 .marker.cross{stroke:#6e7781;}#adoc-diagram-2 svg{font-size:14px;}#adoc-diagram-2 p{margin:0;}#adoc-diagram-2 .label{color:#111827;}#adoc-diagram-2 .cluster-label text{fill:#000000;}#adoc-diagram-2 .cluster-label span{color:#000000;}#adoc-diagram-2 .cluster-label span p{background-color:transparent;}#adoc-diagram-2 .label text,#adoc-diagram-2 span{fill:#111827;color:#111827;}#adoc-diagram-2 .node rect,#adoc-diagram-2 .node circle,#adoc-diagram-2 .node ellipse,#adoc-diagram-2 .node polygon,#adoc-diagram-2 .node path{fill:#f3f4f6;stroke:#6b7280;stroke-width:1px;}#adoc-diagram-2 .rough-node .label text,#adoc-diagram-2 .node .label text,#adoc-diagram-2 .image-shape .label,#adoc-diagram-2 .icon-shape .label{text-anchor:middle;}#adoc-diagram-2 .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#adoc-diagram-2 .rough-node .label,#adoc-diagram-2 .node .label,#adoc-diagram-2 .image-shape .label,#adoc-diagram-2 .icon-shape .label{text-align:center;}#adoc-diagram-2 .node.clickable{cursor:pointer;}#adoc-diagram-2 .root .anchor path{fill:#6e7781!important;stroke-width:0;stroke:#6e7781;}#adoc-diagram-2 .arrowheadPath{fill:#0b0b0b;}#adoc-diagram-2 .edgePaths .path{stroke:#6e7781;stroke-width:1px;}#adoc-diagram-2 .flowchart-link{stroke:#6e7781;fill:none;}#adoc-diagram-2 .edgeLabel{background-color:#ffffff;text-align:center;}#adoc-diagram-2 .edgeLabel p{background-color:#ffffff;}#adoc-diagram-2 .edgeLabel rect{opacity:0.5;background-color:#ffffff;fill:#ffffff;}#adoc-diagram-2 .labelBkg{background-color:rgba(255, 255, 255, 0.5);}#adoc-diagram-2 .cluster rect{fill:#ffffff;stroke:hsl(0, 0%, 90%);stroke-width:1px;}#adoc-diagram-2 .cluster text{fill:#000000;}#adoc-diagram-2 .cluster span{color:#000000;}#adoc-diagram-2 .node .collapsed-indicator{fill:hsl(0, 0%, 90%);stroke:none;opacity:0.6;}#adoc-diagram-2 .node .collapsed-separator{stroke:hsl(0, 0%, 90%);stroke-width:0.75px;}#adoc-diagram-2 div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-size:12px;background:#ffffff;border:1px solid hsl(0, 0%, 90%);border-radius:2px;pointer-events:none;z-index:100;}#adoc-diagram-2 .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#111827;}#adoc-diagram-2 rect.text{fill:none;stroke-width:0;}#adoc-diagram-2 .icon-shape,#adoc-diagram-2 .image-shape{background-color:#ffffff;text-align:center;}#adoc-diagram-2 .icon-shape p,#adoc-diagram-2 .image-shape p{background-color:#ffffff;padding:2px;}#adoc-diagram-2 .icon-shape .label rect,#adoc-diagram-2 .image-shape .label rect{opacity:0.5;background-color:#ffffff;fill:#ffffff;}#adoc-diagram-2 .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#adoc-diagram-2 .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#adoc-diagram-2 .node .neo-node{stroke:#6b7280;}#adoc-diagram-2 [data-look="neo"].node rect,#adoc-diagram-2 [data-look="neo"].cluster rect,#adoc-diagram-2 [data-look="neo"].node polygon{stroke:url(#adoc-diagram-2-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-2 [data-look="neo"].swimlane.cluster rect{filter:none;}#adoc-diagram-2 [data-look="neo"].node path{stroke:url(#adoc-diagram-2-gradient);stroke-width:1px;}#adoc-diagram-2 [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-2 [data-look="neo"].node .neo-line path{stroke:#6b7280;filter:none;}#adoc-diagram-2 [data-look="neo"].node circle{stroke:url(#adoc-diagram-2-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-2 [data-look="neo"].node circle .state-start{fill:#000000;}#adoc-diagram-2 [data-look="neo"].icon-shape .icon{fill:url(#adoc-diagram-2-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-2 [data-look="neo"].icon-shape .icon-neo path{stroke:url(#adoc-diagram-2-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-2 :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}#adoc-diagram-2 .main&gt;*{fill:rgb(250, 236, 204)!important;stroke:rgb(198, 137, 0)!important;color:rgb(101, 70, 0)!important;}#adoc-diagram-2 .main span{fill:rgb(250, 236, 204)!important;stroke:rgb(198, 137, 0)!important;color:rgb(101, 70, 0)!important;}#adoc-diagram-2 .main tspan{fill:rgb(101, 70, 0)!important;}#adoc-diagram-2 .outside&gt;*{fill:rgb(243, 244, 246)!important;stroke:rgb(127, 127, 127)!important;color:rgb(80, 80, 80)!important;}#adoc-diagram-2 .outside span{fill:rgb(243, 244, 246)!important;stroke:rgb(127, 127, 127)!important;color:rgb(80, 80, 80)!important;}#adoc-diagram-2 .outside tspan{fill:rgb(80, 80, 80)!important;}#adoc-diagram-2 .fallback&gt;*{stroke-dasharray:5,4!important;color:rgb(75, 85, 99)!important;}#adoc-diagram-2 .fallback span{stroke-dasharray:5,4!important;color:rgb(75, 85, 99)!important;}#adoc-diagram-2 .fallback tspan{fill:rgb(75, 85, 99)!important;}#adoc-diagram-2 .faded&gt;*{color:rgb(75, 85, 99)!important;stroke-dasharray:4,3!important;}#adoc-diagram-2 .faded span{color:rgb(75, 85, 99)!important;stroke-dasharray:4,3!important;}#adoc-diagram-2 .faded tspan{fill:rgb(75, 85, 99)!important;}</style><g><marker id="adoc-diagram-2_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto"><path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/></marker><marker id="adoc-diagram-2_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"/></marker><marker id="adoc-diagram-2_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"/></marker><g class="root"><g class="clusters"/><g class="edgePaths"><path d="M337.746,80L337.746,85.917C337.746,91.833,337.746,103.667,337.746,114.833C337.746,126,337.746,136.5,337.746,141.75L337.746,147" id="adoc-diagram-2-L_MW_SC_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_MW_SC_0" data-points="W3sieCI6MzM3Ljc0NjA5Mzc1LCJ5Ijo4MH0seyJ4IjozMzcuNzQ2MDkzNzUsInkiOjExNS41fSx7IngiOjMzNy43NDYwOTM3NSwieSI6MTUxfV0=" data-look="classic" marker-end="url(#adoc-diagram-2_flowchart-v2-pointEnd)"/><path d="M139.457,223L139.457,228.917C139.457,234.833,139.457,246.667,145.303,258.045C151.148,269.423,162.839,280.346,168.685,285.808L174.53,291.269" id="adoc-diagram-2-L_CLI_INV_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_CLI_INV_0" data-points="W3sieCI6MTM5LjQ1NzAzMTI1LCJ5IjoyMjN9LHsieCI6MTM5LjQ1NzAzMTI1LCJ5IjoyNTguNX0seyJ4IjoxNzcuNDUzMTI1LCJ5IjoyOTR9XQ==" data-look="classic" marker-end="url(#adoc-diagram-2_flowchart-v2-pointEnd)"/><path d="M337.746,223L337.746,228.917C337.746,234.833,337.746,246.667,328.245,258.162C318.744,269.658,299.742,280.816,290.241,286.395L280.74,291.975" id="adoc-diagram-2-L_SC_INV_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_SC_INV_0" data-points="W3sieCI6MzM3Ljc0NjA5Mzc1LCJ5IjoyMjN9LHsieCI6MzM3Ljc0NjA5Mzc1LCJ5IjoyNTguNX0seyJ4IjoyNzcuMjkwOTc0NjUwMzQ5NjUsInkiOjI5NH1d" data-look="classic" marker-end="url(#adoc-diagram-2_flowchart-v2-pointEnd)"/><path d="M138.922,366L126.257,371.917C113.591,377.833,88.26,389.667,75.595,401.876C62.93,414.085,62.93,426.67,62.93,432.963L62.93,439.255" id="adoc-diagram-2-L_INV_REG_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_INV_REG_0" data-points="W3sieCI6MTM4LjkyMTg3NSwieSI6MzY2fSx7IngiOjYyLjkyOTY4NzUsInkiOjQwMS41fSx7IngiOjYyLjkyOTY4NzUsInkiOjQ0My4yNTU0OTUwNzE0MTExM31d" data-look="classic" marker-end="url(#adoc-diagram-2_flowchart-v2-pointEnd)"/><path d="M215.984,366L215.984,371.917C215.984,377.833,215.984,389.667,215.984,400.833C215.984,412,215.984,422.5,215.984,427.75L215.984,433" id="adoc-diagram-2-L_INV_AX_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_INV_AX_0" data-points="W3sieCI6MjE1Ljk4NDM3NSwieSI6MzY2fSx7IngiOjIxNS45ODQzNzUsInkiOjQwMS41fSx7IngiOjIxNS45ODQzNzUsInkiOjQzN31d" data-look="classic" marker-end="url(#adoc-diagram-2_flowchart-v2-pointEnd)"/><path d="M315.617,363.467L334.488,369.806C353.359,376.145,391.102,388.822,409.973,400.411C428.844,412,428.844,422.5,428.844,427.75L428.844,433" id="adoc-diagram-2-L_INV_SUM_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_INV_SUM_0" data-points="W3sieCI6MzE1LjYxNzE4NzUsInkiOjM2My40NjY5MTI1NzQzMjI4fSx7IngiOjQyOC44NDM3NSwieSI6NDAxLjV9LHsieCI6NDI4Ljg0Mzc1LCJ5Ijo0Mzd9XQ==" data-look="classic" marker-end="url(#adoc-diagram-2_flowchart-v2-pointEnd)"/><path d="M428.844,509L428.844,514.917C428.844,520.833,428.844,532.667,428.844,543.833C428.844,555,428.844,565.5,428.844,570.75L428.844,576" id="adoc-diagram-2-L_SUM_CMP_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_SUM_CMP_0" data-points="W3sieCI6NDI4Ljg0Mzc1LCJ5Ijo1MDl9LHsieCI6NDI4Ljg0Mzc1LCJ5Ijo1NDQuNX0seyJ4Ijo0MjguODQzNzUsInkiOjU4MH1d" data-look="classic" marker-end="url(#adoc-diagram-2_flowchart-v2-pointEnd)"/><path d="M428.844,652L428.844,657.917C428.844,663.833,428.844,675.667,428.844,686.833C428.844,698,428.844,708.5,428.844,713.75L428.844,719" id="adoc-diagram-2-L_CMP_RH_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_CMP_RH_0" data-points="W3sieCI6NDI4Ljg0Mzc1LCJ5Ijo2NTJ9LHsieCI6NDI4Ljg0Mzc1LCJ5Ijo2ODcuNX0seyJ4Ijo0MjguODQzNzUsInkiOjcyM31d" data-look="classic" marker-end="url(#adoc-diagram-2_flowchart-v2-pointEnd)"/><path d="M428.844,795L428.844,800.917C428.844,806.833,428.844,818.667,428.844,829.833C428.844,841,428.844,851.5,428.844,856.75L428.844,862" id="adoc-diagram-2-L_RH_FB_0" class="edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke:#8b949e;color:#4b5563;fill:none;;;stroke:#8b949e;color:#4b5563;fill:none" data-edge="true" data-et="edge" data-id="L_RH_FB_0" data-points="W3sieCI6NDI4Ljg0Mzc1LCJ5Ijo3OTV9LHsieCI6NDI4Ljg0Mzc1LCJ5Ijo4MzAuNX0seyJ4Ijo0MjguODQzNzUsInkiOjg2Nn1d" data-look="classic" marker-end="url(#adoc-diagram-2_flowchart-v2-pointEnd__8b949e)"/></g><g class="edgeLabels"><g class="edgeLabel" transform="translate(337.74609375, 115.5)"><g class="label" data-id="L_MW_SC_0" transform="translate(-49.5546875, -10.5)"><foreignObject width="99.109375" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p><b>①</b> BuildScanner</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(139.45703125, 258.5)"><g class="label" data-id="L_CLI_INV_0" transform="translate(-73.75, -10.5)"><foreignObject width="147.5" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p><b>②</b> inventory / compare</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(337.74609375, 258.5)"><g class="label" data-id="L_SC_INV_0" transform="translate(-23.4453125, -10.5)"><foreignObject width="46.890625" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p><b>③</b> Scan</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(62.9296875, 401.5)"><g class="label" data-id="L_INV_REG_0" transform="translate(-54.9296875, -10.5)"><foreignObject width="109.859375" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p><b>④</b> 读 Uninstall 键</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(215.984375, 401.5)"><g class="label" data-id="L_INV_AX_0" transform="translate(-65.109375, -10.5)"><foreignObject width="130.21875" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p><b>⑤</b> 枚举当前用户的包</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(428.84375, 401.5)"><g class="label" data-id="L_INV_SUM_0" transform="translate(-45, -10.5)"><foreignObject width="90" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p><b>⑥</b> 条目 + 汇总</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(428.84375, 544.5)"><g class="label" data-id="L_SUM_CMP_0" transform="translate(-37.109375, -10.5)"><foreignObject width="74.21875" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p><b>⑦</b> 两份快照</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(428.84375, 687.5)"><g class="label" data-id="L_CMP_RH_0" transform="translate(-37.109375, -10.5)"><foreignObject width="74.21875" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p><b>⑧</b> 核对结果</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(428.84375, 830.5)"><g class="label" data-id="L_RH_FB_0" transform="translate(-82.203125, -10.5)"><foreignObject width="164.40625" height="21"><div style="color: rgb(75, 85, 99) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml" class="labelBkg"><span style="color:#4b5563 !important" class="edgeLabel"><p><b>⑨</b> 写文件失败：返回 false</p></span></div></foreignObject></g></g></g><g class="nodes"><g class="node default main" id="adoc-diagram-2-flowchart-MW-0" data-look="classic" transform="translate(337.74609375, 44)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-87.3671875" y="-36" width="174.734375" height="72"/><g class="label" style="color:#654600 !important" transform="translate(-57.3671875, -21)"><rect/><foreignObject width="114.734375" height="42"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>MainWindow</b><br /><span style="color:&amp;6b7280;font-size:12px">SoftwarePresenter 🆕</span></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-2-flowchart-SC-1" data-look="classic" transform="translate(337.74609375, 187)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-94.4140625" y="-36" width="188.828125" height="72"/><g class="label" style="color:#654600 !important" transform="translate(-64.4140625, -21)"><rect/><foreignObject width="128.828125" height="42"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>SoftwareScanner 🆕</b><br /><span style="color:#6b7280font-size:12px">core</span></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-2-flowchart-CLI-2" data-look="classic" transform="translate(139.45703125, 187)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-63.875" y="-36" width="127.75" height="72"/><g class="label" style="color:#654600 !important" transform="translate(-33.875, -21)"><rect/><foreignObject width="67.75" height="42"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>cli::Parse</b><br /><span style="color:&amp;6b7280;font-size:12px">core/Cli.cpp</span></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-2-flowchart-INV-3" data-look="classic" transform="translate(215.984375, 330)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-99.6328125" y="-36" width="199.265625" height="72"/><g class="label" style="color:#654600 !important" transform="translate(-69.6328125, -21)"><rect/><foreignObject width="139.265625" height="42"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>SoftwareInventory 🆕</b><br /><span style="color:#6b7280font-size:12px">core</span></p></span></div></foreignObject></g></g><g class="node default outside" id="adoc-diagram-2-flowchart-REG-7" data-look="classic" transform="translate(62.9296875, 473)"><path d="M0,7.82967032967033 a28.5,7.82967032967033 0,0,0 57,0 a28.5,7.82967032967033 0,0,0 -57,0 l0,43.82967032967033 a28.5,7.82967032967033 0,0,0 57,0 l0,-43.82967032967033" class="basic label-container outer-path" style="fill:#f3f4f6 !important;stroke:#7f7f7f !important" transform="translate(-28.5, -29.744505494505496)"/><g class="label" style="color:#505050 !important" transform="translate(-21, -0.5)"><rect/><foreignObject width="42" height="21"><div style="color: rgb(80, 80, 80) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#505050 !important" class="nodeLabel"><p><b>注册表</b></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-2-flowchart-AX-9" data-look="classic" transform="translate(215.984375, 473)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-84.5546875" y="-36" width="169.109375" height="72"/><g class="label" style="color:#654600 !important" transform="translate(-54.5546875, -21)"><rect/><foreignObject width="109.109375" height="42"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>AppxPackages 🆕</b><br /><span style="color:#6b7280font-size:12px">platform</span></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-2-flowchart-SUM-11" data-look="classic" transform="translate(428.84375, 473)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-88.3046875" y="-36" width="176.609375" height="72"/><g class="label" style="color:#654600 !important" transform="translate(-58.3046875, -21)"><rect/><foreignObject width="116.609375" height="42"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>快照 JSON</b><br /><span style="color:#6b7280font-size:12px">ToJson / FromJson</span></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-2-flowchart-CMP-13" data-look="classic" transform="translate(428.84375, 616)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-97.3203125" y="-36" width="194.640625" height="72"/><g class="label" style="color:#654600 !important" transform="translate(-67.3203125, -21)"><rect/><foreignObject width="134.640625" height="42"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>SoftwareCompare 🆕</b><br /><span style="color:#6b7280font-size:12px">core</span></p></span></div></foreignObject></g></g><g class="node default main" id="adoc-diagram-2-flowchart-RH-15" data-look="classic" transform="translate(428.84375, 759)"><rect class="basic label-container" style="fill:#faeccc !important;stroke:#c68900 !important" x="-115.5078125" y="-36" width="231.015625" height="72"/><g class="label" style="color:#654600 !important" transform="translate(-85.5078125, -21)"><rect/><foreignObject width="171.015625" height="42"><div style="color: rgb(101, 70, 0) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#654600 !important" class="nodeLabel"><p><b>ReportHtml 🆕</b><br /><span style="color:#6b7280font-size:12px">core + report_template.inc</span></p></span></div></foreignObject></g></g><g class="node default fallback faded" id="adoc-diagram-2-flowchart-FB-17" data-look="classic" transform="translate(428.84375, 891.5)"><rect class="basic label-container" style="stroke-dasharray:4 3 !important" x="-120.1640625" y="-25.5" width="240.328125" height="51"/><g class="label" style="color:#4b5563 !important" transform="translate(-90.1640625, -10.5)"><rect/><foreignObject width="180.328125" height="21"><div style="color: rgb(75, 85, 99) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 360px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#4b5563 !important" class="nodeLabel"><p><b>错误文本回到界面 / 退出码 1</b></p></span></div></foreignObject></g></g></g></g><marker id="adoc-diagram-2_flowchart-v2-pointEnd__8b949e" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;" stroke="#8b949e" fill="#8b949e"/></marker></g><defs><filter id="adoc-diagram-2-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter></defs><defs><filter id="adoc-diagram-2-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter></defs><linearGradient id="adoc-diagram-2-gradient" gradientUnits="objectBoundingBox" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#6b7280" stop-opacity="1"/><stop offset="100%" stop-color="hsl(100, 0%, 85.8823529412%)" stop-opacity="1"/></linearGradient></svg></figure><div class="fig-legend"><span class="lg"><i class="sw" style="background:#faeccc;border-color:#c68900"></i>main</span><span class="lg"><i class="sw" style="background:#f3f4f6;border-color:#7f7f7f"></i>outside</span><span class="lg"><i class="sw dash" style="background:#ffffff;border-color:#6b7280"></i>fallback</span><span class="lg"><i class="ln dash"></i>fallback</span><span class="lg"><i class="sw" style="background:#ffffff;border-color:#1f2328"></i>new</span></div><label class="fig-zoom" for="adoc-fig-2" data-off="查看原始大小" data-on="适应宽度" style="display:none"></label></div><p class="caption"><span class="fig-no">图 2</span> · <span class="fig-title">v2.29 新增模块及其调用关系</span></p>
+<p>①-⑧ 依次执行；⑨ 只在磁盘不可写时走到 <code>FB</code>。<code>AppxPackages</code> 是唯一依赖 C++/WinRT 的编译单元。</p>
+<h3 id="数据来源与取舍">数据来源与取舍<a class="anchor" href="#数据来源与取舍" aria-label="链接到本节">#</a></h3>
+<p class="tab-no">表 3</p><div class="tbl" id="tab-3"><table>
+<thead>
+<tr>
+<th>来源</th>
+<th>接口</th>
+<th>默认收录</th>
+<th>隐藏条件（<code class="tk-flag">--all</code> 才收录）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>注册表 64 位</td>
+<td><code class="tk-file">HKLM\SOFTWARE\...\Uninstall</code>，64 位视图</td>
+<td>有 <code>DisplayName</code></td>
+<td><code>SystemComponent=1</code> 或有 <code>ParentKeyName</code></td>
+</tr>
+<tr>
+<td>注册表 32 位</td>
+<td><code class="tk-file">HKLM\SOFTWARE\WOW6432Node\...\Uninstall</code></td>
+<td>同上</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>当前用户</td>
+<td><code class="tk-file">HKCU\SOFTWARE\...\Uninstall</code></td>
+<td>同上</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>商店应用</td>
+<td><code class="tk-fn">PackageManager.FindPackagesForUser("")</code></td>
+<td>有应用入口的包</td>
+<td>框架包、资源包、无应用入口</td>
+</tr>
+</tbody>
+</table></div>
+<p>本机实测：可见条目 130 条，商店应用 156 个包里 107 个非框架包，其中 37 个有显示名。
+MSIX 包的枚举放在独立的多线程单元（MTA）线程上，全程约 0.9 秒。</p>
+<h3 id="条目模型">条目模型<a class="anchor" href="#条目模型" aria-label="链接到本节">#</a></h3>
+<p class="tab-no">表 4</p><div class="tbl" id="tab-4"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>含义</th>
+<th>来源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>matchKey</code></td>
+<td>跨电脑的身份键</td>
+<td>规范化显示名称</td>
+</tr>
+<tr>
+<td><code>alias</code></td>
+<td>第二身份键</td>
+<td>商店应用的包标识名</td>
+</tr>
+<tr>
+<td><code>name</code> / <code>version</code> / <code>publisher</code></td>
+<td>显示名、版本、发布者</td>
+<td><code>DisplayName</code> 等注册表值</td>
+</tr>
+<tr>
+<td><code>category</code> / <code>categoryLabel</code></td>
+<td>分类编号与中文名</td>
+<td>规则表，或用户覆盖</td>
+</tr>
+<tr>
+<td><code>sources</code></td>
+<td>来源集合</td>
+<td>注册表根、商店应用；同一软件多处登记时合并</td>
+</tr>
+<tr>
+<td><code>sizeBytes</code> / <code>sizeSource</code></td>
+<td>体积及其口径</td>
+<td><code>EstimatedSize</code> 优先，缺失时实测安装目录</td>
+</tr>
+<tr>
+<td><code>installDate</code></td>
+<td><code>yyyy-MM-dd</code>，无法解析则留空</td>
+<td><code>InstallDate</code>，容错解析</td>
+</tr>
+<tr>
+<td><code>isInbox</code> / <code>isUpdate</code> / <code>isHidden</code></td>
+<td>三个标记</td>
+<td>系统签名或预装名单、<code>ReleaseType</code>、隐藏组件</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>InstallDate</code> 的实测格式并不统一（出现过 <code>Wed Aug 19 01:38:03 2026</code> 和非法的月份 54），所以只接受合法的 8 位数字，并且要过日历校验（<code class="tk-num">20240230</code> 也留空）。</p>
+<p>同一产品的同一版本只留一行。版本按数值比较是否相同，不按字符串：商店应用常在注册表和包里各登记一次，
+版本写法不同（本机实测「照片」是 <code class="tk-num">26.218.1108.0006</code> 与 <code class="tk-num">26.218.1108.6</code>），合并后来源记为 <code>ArpUser,Appx</code>。</p>
+<h3 id="身份键名称规范化">身份键：名称规范化<a class="anchor" href="#身份键名称规范化" aria-label="链接到本节">#</a></h3>
+<p><code>NormalizeMatchKey</code> 把显示名变成稳定的小写键，只做五类删除。</p>
+<p class="tab-no">表 5</p><div class="tbl" id="tab-5"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>例子</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>删版本号片段</td>
+<td><code class="cmd"><span class="tk-fn">Python</span> <span class="tk-num">3.12.10</span> <span class="tk-arg">(64-bit)</span></code></td>
+<td><code class="cmd"><span class="tk-fn">python</span> <span class="tk-arg">(64-bit)</span></code></td>
+</tr>
+<tr>
+<td>删 <code>version</code> / <code>版本</code> / <code>build</code> 词及其后的数字</td>
+<td><code>Ollama version 0.40.22</code>、<code>ActiveTcl 8.6.14 Build 0000 (64-bit)</code></td>
+<td><code>ollama</code>、<code>activetcl (64-bit)</code></td>
+</tr>
+<tr>
+<td>删 <code>update</code> 及其后的数字</td>
+<td><code>Java 8 Update 391</code></td>
+<td><code>java 8</code></td>
+</tr>
+<tr>
+<td>删 <code>(user)</code> / <code>(current user)</code></td>
+<td><code>Microsoft Visual Studio Code (User)</code></td>
+<td><code>microsoft visual studio code</code></td>
+</tr>
+<tr>
+<td>删开头的 <code>microsoft</code></td>
+<td><code>Microsoft Edge</code></td>
+<td><code>edge</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>年份保留（<code>Visual Studio Community 2022</code> 与 <code class="tk-num">2026</code> 是两个产品），架构词保留（<code>x64</code> 与 <code>x86</code> 是两个运行库），
+<code>update</code> 前面的主版本号保留（<code>Java 8</code> 与 <code>Java 7</code> 是两个产品）。键为空时退回完整小写名称。</p>
+<h3 id="分类">分类<a class="anchor" href="#分类" aria-label="链接到本节">#</a></h3>
+<p>分类规则是有序表，先匹配者胜出；匹配按词边界进行，所以 <code>git</code> 不会命中 <code>Logitech</code>。
+少数厂商把系列名粘在产品名里（<code>EdrawMax</code>、<code>MarkdownPad</code>、<code>AntiCheatExpert</code>），这些规则用子串匹配。</p>
+<p class="tab-no">表 6</p><div class="tbl" id="tab-6"><table>
+<thead>
+<tr>
+<th>编号</th>
+<th>名称</th>
+<th>主要判据（举例）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="id"><code>dev</code></td>
+<td>开发工具</td>
+<td><code>visual studio</code>、<code>python</code>、<code>git</code>、<code>sdk</code>、<code>unity</code></td>
+</tr>
+<tr>
+<td class="id"><code>runtime</code></td>
+<td>运行库与更新</td>
+<td><code>redistributable</code>、<code>runtime</code>、<code>targeting pack</code>、更新补丁</td>
+</tr>
+<tr>
+<td class="id"><code>driver</code></td>
+<td>驱动与外设</td>
+<td>发布者 NVIDIA / Intel / Razer，名称含 <code>driver</code> / <code>驱动</code></td>
+</tr>
+<tr>
+<td class="id"><code>browser</code> / <code>im</code> / <code>media</code></td>
+<td>浏览器 / 通讯 / 影音</td>
+<td><code>chrome</code>、<code>edge</code>；<code>wechat</code>、<code>qq</code>；<code>vlc</code>、<code>blender</code></td>
+</tr>
+<tr>
+<td class="id"><code>game</code> / <code>ai</code> / <code>net</code> / <code>cloud</code></td>
+<td>游戏 / AI 工具 / 网络 / 网盘</td>
+<td><code>steam</code>；<code>copilot</code>、<code>ollama</code>；<code>vpn</code>、<code>加速</code>；<code>onedrive</code></td>
+</tr>
+<tr>
+<td class="id"><code>office</code> / <code>sysutil</code> / <code>security</code></td>
+<td>办公 / 系统工具 / 安全</td>
+<td><code>office</code>、<code>pdf</code>；<code>7-zip</code>、<code>everything</code>；<code>antivirus</code></td>
+</tr>
+<tr>
+<td class="id"><code>inbox</code> / <code>other</code></td>
+<td>Windows 自带 / 未分类</td>
+<td>预装名单；规则都没命中</td>
+</tr>
+</tbody>
+</table></div>
+<p>用户改过的分类写入 <code class="tk-file">%LOCALAPPDATA%\MiniSys\software-categories.json</code>，键是 <code>matchKey</code>，重扫后仍然生效。
+自定义分类的编号是 <code>u_&lt;名称&gt;</code>。</p>
+<h3 id="迁移核对算法">迁移核对算法<a class="anchor" href="#迁移核对算法" aria-label="链接到本节">#</a></h3>
+<p>两份快照先按 <code>matchKey</code>（其次 <code>alias</code>）分组，同一台电脑上重复登记的同名同版本只算一次。
+隐藏组件不参与；<code>isInbox</code> 与 <code>isUpdate</code> 的条目默认标为 <code class="tk-const">SKIPPED</code>，可用参数纳入。</p>
+<p class="tab-no">表 7</p><div class="tbl" id="tab-7"><table>
+<thead>
+<tr>
+<th>状态</th>
+<th>条件</th>
+<th>报告里的含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="tk-const">MISSING</code></td>
+<td>只有旧机有</td>
+<td>需要在新机安装；旧机上被 MiniSys 迁移过的，注明数据实际在哪</td>
+</tr>
+<tr>
+<td><code class="tk-const">PARTIAL</code></td>
+<td>旧机的多个版本，新机缺一部分</td>
+<td>列出缺少的版本</td>
+</tr>
+<tr>
+<td><code class="tk-const">VERSION</code></td>
+<td>两边各一个版本且不同</td>
+<td>注明新机更新、更旧、写法不同，或有一边没登记版本号</td>
+</tr>
+<tr>
+<td><code class="tk-const">MATCHED</code></td>
+<td>版本相同（按数值，<code class="tk-num">12.0</code> 等于 <code class="tk-num">12.0.0</code>），或新机只多不少</td>
+<td>无需处理；多出的版本写在说明里</td>
+</tr>
+<tr>
+<td><code class="tk-const">EXTRA</code></td>
+<td>只有新机有</td>
+<td>仅供参考</td>
+</tr>
+<tr>
+<td><code class="tk-const">SKIPPED</code></td>
+<td>任一边是系统自带应用或更新补丁</td>
+<td>不计入缺失</td>
+</tr>
+</tbody>
+</table></div>
+<p>需要动手的行排在最前（缺失 → 部分缺失 → 版本不同 → 新增 → 一致），同类内按分类、名称排序。</p>
+<p><code>compare</code> 的退出码：<code class="tk-num">0</code> 没有缺失，<code class="tk-num">2</code> 存在 <code class="tk-const">MISSING</code> 或 <code class="tk-const">PARTIAL</code>，<code class="tk-num">1</code> 用法或文件错误。</p>
+<h3 id="界面">界面<a class="anchor" href="#界面" aria-label="链接到本节">#</a></h3>
+<p>「软件清单」页插在「应用迁移」之后，结构见原型图 <code class="tk-file">docs/prototype/v2.29-software-inventory.html</code>。</p>
+<p class="tab-no">表 8</p><div class="tbl" id="tab-8"><table>
+<thead>
+<tr>
+<th>区域</th>
+<th>内容</th>
+<th>交互</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>按钮行</td>
+<td>扫描、导出清单 JSON、导出报表 HTML、迁移对比</td>
+<td>「执行」「打开所在位置」在本页隐藏</td>
+</tr>
+<tr>
+<td>看板</td>
+<td>4 个指标 + 前 7 个分类的条形图（其余归为「…还有 N 个分类」并给合计）</td>
+<td>点条形或「未分类」即按分类筛选，再点一次取消</td>
+</tr>
+<tr>
+<td>筛选行</td>
+<td>文本筛选框（与「文件搜索」页共用一个输入框，切页时各自记住内容）、分类下拉</td>
+<td>输入即筛，Enter 立即应用</td>
+</tr>
+<tr>
+<td>列表</td>
+<td>分类、名称、版本、发布者、大小、安装日期、来源</td>
+<td>点列标题排序，再点反向；没登记版本 / 日期 / 大小的行始终排在末尾；无复选框</td>
+</tr>
+<tr>
+<td>右键菜单</td>
+<td>打开安装目录、说明、归类为 ▸、自定义分类</td>
+<td>归类立即生效并落盘</td>
+</tr>
+</tbody>
+</table></div>
+<p>两个实现上的约束：</p>
+<ul>
+<li>列表来自上次会话的缓存时（刚打开软件、还没扫描），导出按钮会提示先扫描。导出写的是扫描器
+自己的快照，缓存行里没有主机名、生成时间和逐项标记。</li>
+<li>看板随文本筛选变化，不随分类筛选变化：它就是用来切换分类筛选的。</li>
+</ul>
+<p><code>SoftwarePresenter</code> 故意不继承 <code>ListTabPresenter</code>。<code>MainWindow</code> 里所有勾选、执行、预览路径都
+<code>dynamic_cast</code> 到 <code>ListTabPresenter</code>，在这个页面上一律是空操作。</p>
+<h2 id="关键流程">关键流程<a class="anchor" href="#关键流程" aria-label="链接到本节">#</a></h2>
+<h3 id="换机核对新电脑上一条命令完成">换机核对：新电脑上一条命令完成<a class="anchor" href="#换机核对新电脑上一条命令完成" aria-label="链接到本节">#</a></h3>
+<p>场景：旧电脑的快照已拷到新电脑，在新电脑上执行 <code>compare</code>。</p>
+<div class="fig" style="--w:1007.5px;--h:1181px"><input class="fig-toggle" type="checkbox" id="adoc-fig-3" aria-label="查看原始大小" style="position:absolute;opacity:0;width:0;height:0"><figure id="fig-3" class="mermaid-figure"><svg id="adoc-diagram-3" width="100%" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" style="max-width: 1007.5px; background-color: white;" viewBox="-54 -10 1007.5 1181" role="graphics-document document" aria-roledescription="sequence" aria-describedby="chart-desc-adoc-diagram-3" aria-labelledby="chart-title-adoc-diagram-3"><title id="chart-title-adoc-diagram-3">compare 命令如何从两份快照得到核对报告</title><desc id="chart-desc-adoc-diagram-3">读旧快照、扫本机、核对、渲染、写文件，最后按缺失数给出退出码。</desc><g><rect x="741.5" y="-5" fill="rgb(250,250,251)" stroke="rgb(0,0,0, 0.5)" width="182" height="1166" class="rect"/><text x="832.5" y="17" dominant-baseline="central" alignment-baseline="central" class="text" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="832.5" dy="0">· 磁盘</tspan></text></g><g><rect x="-20" y="-5" fill="rgb(253,246,232)" stroke="rgb(0,0,0, 0.5)" width="751.5" height="1166" class="rect"/><text x="355.75" y="17" dominant-baseline="central" alignment-baseline="central" class="text" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="355.75" dy="0">· MiniSys.exe</tspan></text></g><g><line id="actor4" x1="832.5" y1="99" x2="832.5" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="FS" data-et="life-line" data-id="FS"/><g id="root-4" data-et="participant" data-type="participant" data-id="FS"><rect x="766.5" y="34" fill="#eaeaea" stroke="#666" width="132" height="65" name="FS" rx="3" ry="3" class="actor actor-top"/><text x="832.5" y="66.5" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="832.5" dy="0">快照与报告文件</tspan></text></g></g><g><line id="actor3" x1="641.5" y1="99" x2="641.5" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="RH" data-et="life-line" data-id="RH"/><g id="root-3" data-et="participant" data-type="participant" data-id="RH"><rect x="576.5" y="34" fill="#eaeaea" stroke="#666" width="130" height="65" name="RH" rx="3" ry="3" class="actor actor-top"/><text x="641.5" y="66.5" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="641.5" dy="0">ReportHtml</tspan></text></g></g><g><line id="actor2" x1="459" y1="99" x2="459" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="CMP" data-et="life-line" data-id="CMP"/><g id="root-2" data-et="participant" data-type="participant" data-id="CMP"><rect x="381.5" y="34" fill="#eaeaea" stroke="#666" width="155" height="65" name="CMP" rx="3" ry="3" class="actor actor-top"/><text x="459" y="66.5" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="459" dy="0">SoftwareCompare</tspan></text></g></g><g><line id="actor1" x1="262" y1="99" x2="262" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="INV" data-et="life-line" data-id="INV"/><g id="root-1" data-et="participant" data-type="participant" data-id="INV"><rect x="182.5" y="34" fill="#eaeaea" stroke="#666" width="159" height="65" name="INV" rx="3" ry="3" class="actor actor-top"/><text x="262" y="66.5" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="262" dy="0">SoftwareInventory</tspan></text></g></g><g><line id="actor0" x1="70" y1="99" x2="70" y2="2000" class="actor-line 200" stroke-width="0.5px" stroke="#999" name="CLI" data-et="life-line" data-id="CLI"/><g id="root-0" data-et="participant" data-type="participant" data-id="CLI"><rect x="5" y="34" fill="#eaeaea" stroke="#666" width="130" height="65" name="CLI" rx="3" ry="3" class="actor actor-top"/><text x="70" y="66.5" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="70" dy="-8">main.cpp</tspan></text><text x="70" y="66.5" dominant-baseline="central" alignment-baseline="central" class="actor actor-box" style="text-anchor: middle; font-size: 16px; font-weight: 400;"><tspan x="70" dy="8">CmdCompare</tspan></text></g></g><style>#adoc-diagram-3{font-size:14px;fill:#111827;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#adoc-diagram-3 .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#adoc-diagram-3 .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#adoc-diagram-3 .error-icon{fill:hsl(40, 14.2857142857%, 100%);}#adoc-diagram-3 .error-text{fill:#000000;stroke:#000000;}#adoc-diagram-3 .edge-thickness-normal{stroke-width:1px;}#adoc-diagram-3 .edge-thickness-thick{stroke-width:3.5px;}#adoc-diagram-3 .edge-pattern-solid{stroke-dasharray:0;}#adoc-diagram-3 .edge-thickness-invisible{stroke-width:0;fill:none;}#adoc-diagram-3 .edge-pattern-dashed{stroke-dasharray:3;}#adoc-diagram-3 .edge-pattern-dotted{stroke-dasharray:2;}#adoc-diagram-3 .marker{fill:#6e7781;stroke:#6e7781;}#adoc-diagram-3 .marker.cross{stroke:#6e7781;}#adoc-diagram-3 svg{font-size:14px;}#adoc-diagram-3 p{margin:0;}#adoc-diagram-3 .actor{stroke:#6b7280;fill:#ffffff;stroke-width:1;}#adoc-diagram-3 rect.actor.outer-path[data-look="neo"]{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-3 rect.note[data-look="neo"]{stroke:#9ca3af;fill:#ffffff;filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-3 text.actor&gt;tspan{fill:#111827;stroke:none;}#adoc-diagram-3 .actor-line{stroke:#9ca3af;}#adoc-diagram-3 .innerArc{stroke-width:1.5;stroke-dasharray:none;}#adoc-diagram-3 .messageLine0{stroke-width:1.5;stroke-dasharray:none;stroke:#6e7781;}#adoc-diagram-3 .messageLine1{stroke-width:1.5;stroke-dasharray:2,2;stroke:#6e7781;}#adoc-diagram-3 [id$="-arrowhead"] path{fill:#6e7781;stroke:#6e7781;}#adoc-diagram-3 .sequenceNumber{fill:#ffffff;}#adoc-diagram-3 [id$="-sequencenumber"]{fill:#6e7781;}#adoc-diagram-3 [id$="-crosshead"] path{fill:#6e7781;stroke:#6e7781;}#adoc-diagram-3 .messageText{fill:#111827;stroke:none;}#adoc-diagram-3 .labelBox{stroke:#6b7280;fill:#ffffff;filter:none;}#adoc-diagram-3 .labelText,#adoc-diagram-3 .labelText&gt;tspan{fill:#111827;stroke:none;}#adoc-diagram-3 .loopText,#adoc-diagram-3 .loopText&gt;tspan{fill:#111827;stroke:none;}#adoc-diagram-3 .sectionTitle,#adoc-diagram-3 .sectionTitle&gt;tspan{fill:#111827;stroke:none;}#adoc-diagram-3 .loopLine{stroke-width:2px;stroke-dasharray:2,2;stroke:#6b7280;fill:#6b7280;}#adoc-diagram-3 .note{stroke:#9ca3af;fill:#ffffff;}#adoc-diagram-3 .noteText,#adoc-diagram-3 .noteText&gt;tspan{fill:#374151;stroke:none;font-weight:normal;}#adoc-diagram-3 .activation0{fill:hsl(100, 14.2857142857%, 95.8823529412%);stroke:hsl(100, 14.2857142857%, 85.8823529412%);}#adoc-diagram-3 .activation1{fill:hsl(100, 14.2857142857%, 95.8823529412%);stroke:hsl(100, 14.2857142857%, 85.8823529412%);}#adoc-diagram-3 .activation2{fill:hsl(100, 14.2857142857%, 95.8823529412%);stroke:hsl(100, 14.2857142857%, 85.8823529412%);}#adoc-diagram-3 .actorPopupMenu{position:absolute;}#adoc-diagram-3 .actorPopupMenuPanel{position:absolute;fill:#ffffff;box-shadow:0px 8px 16px 0px rgba(0,0,0,0.2);filter:drop-shadow(3px 5px 2px rgb(0 0 0 / 0.4));}#adoc-diagram-3 .actor-man circle,#adoc-diagram-3 line{fill:#ffffff;stroke-width:2px;}#adoc-diagram-3 g rect.rect{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));stroke:#d1d5db;}#adoc-diagram-3 .node .neo-node{stroke:#d1d5db;}#adoc-diagram-3 [data-look="neo"].node rect,#adoc-diagram-3 [data-look="neo"].cluster rect,#adoc-diagram-3 [data-look="neo"].node polygon{stroke:url(#adoc-diagram-3-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-3 [data-look="neo"].swimlane.cluster rect{filter:none;}#adoc-diagram-3 [data-look="neo"].node path{stroke:url(#adoc-diagram-3-gradient);stroke-width:1px;}#adoc-diagram-3 [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-3 [data-look="neo"].node .neo-line path{stroke:#d1d5db;filter:none;}#adoc-diagram-3 [data-look="neo"].node circle{stroke:url(#adoc-diagram-3-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-3 [data-look="neo"].node circle .state-start{fill:#000000;}#adoc-diagram-3 [data-look="neo"].icon-shape .icon{fill:url(#adoc-diagram-3-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-3 [data-look="neo"].icon-shape .icon-neo path{stroke:url(#adoc-diagram-3-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#adoc-diagram-3 :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g/><defs><symbol id="adoc-diagram-3-computer" width="24" height="24"><path transform="scale(.5)" d="M2 2v13h20v-13h-20zm18 11h-16v-9h16v9zm-10.228 6l.466-1h3.524l.467 1h-4.457zm14.228 3h-24l2-6h2.104l-1.33 4h18.45l-1.297-4h2.073l2 6zm-5-10h-14v-7h14v7z"/></symbol></defs><defs><symbol id="adoc-diagram-3-database" fill-rule="evenodd" clip-rule="evenodd"><path transform="scale(.5)" d="M12.258.001l.256.004.255.005.253.008.251.01.249.012.247.015.246.016.242.019.241.02.239.023.236.024.233.027.231.028.229.031.225.032.223.034.22.036.217.038.214.04.211.041.208.043.205.045.201.046.198.048.194.05.191.051.187.053.183.054.18.056.175.057.172.059.168.06.163.061.16.063.155.064.15.066.074.033.073.033.071.034.07.034.069.035.068.035.067.035.066.035.064.036.064.036.062.036.06.036.06.037.058.037.058.037.055.038.055.038.053.038.052.038.051.039.05.039.048.039.047.039.045.04.044.04.043.04.041.04.04.041.039.041.037.041.036.041.034.041.033.042.032.042.03.042.029.042.027.042.026.043.024.043.023.043.021.043.02.043.018.044.017.043.015.044.013.044.012.044.011.045.009.044.007.045.006.045.004.045.002.045.001.045v17l-.001.045-.002.045-.004.045-.006.045-.007.045-.009.044-.011.045-.012.044-.013.044-.015.044-.017.043-.018.044-.02.043-.021.043-.023.043-.024.043-.026.043-.027.042-.029.042-.03.042-.032.042-.033.042-.034.041-.036.041-.037.041-.039.041-.04.041-.041.04-.043.04-.044.04-.045.04-.047.039-.048.039-.05.039-.051.039-.052.038-.053.038-.055.038-.055.038-.058.037-.058.037-.06.037-.06.036-.062.036-.064.036-.064.036-.066.035-.067.035-.068.035-.069.035-.07.034-.071.034-.073.033-.074.033-.15.066-.155.064-.16.063-.163.061-.168.06-.172.059-.175.057-.18.056-.183.054-.187.053-.191.051-.194.05-.198.048-.201.046-.205.045-.208.043-.211.041-.214.04-.217.038-.22.036-.223.034-.225.032-.229.031-.231.028-.233.027-.236.024-.239.023-.241.02-.242.019-.246.016-.247.015-.249.012-.251.01-.253.008-.255.005-.256.004-.258.001-.258-.001-.256-.004-.255-.005-.253-.008-.251-.01-.249-.012-.247-.015-.245-.016-.243-.019-.241-.02-.238-.023-.236-.024-.234-.027-.231-.028-.228-.031-.226-.032-.223-.034-.22-.036-.217-.038-.214-.04-.211-.041-.208-.043-.204-.045-.201-.046-.198-.048-.195-.05-.19-.051-.187-.053-.184-.054-.179-.056-.176-.057-.172-.059-.167-.06-.164-.061-.159-.063-.155-.064-.151-.066-.074-.033-.072-.033-.072-.034-.07-.034-.069-.035-.068-.035-.067-.035-.066-.035-.064-.036-.063-.036-.062-.036-.061-.036-.06-.037-.058-.037-.057-.037-.056-.038-.055-.038-.053-.038-.052-.038-.051-.039-.049-.039-.049-.039-.046-.039-.046-.04-.044-.04-.043-.04-.041-.04-.04-.041-.039-.041-.037-.041-.036-.041-.034-.041-.033-.042-.032-.042-.03-.042-.029-.042-.027-.042-.026-.043-.024-.043-.023-.043-.021-.043-.02-.043-.018-.044-.017-.043-.015-.044-.013-.044-.012-.044-.011-.045-.009-.044-.007-.045-.006-.045-.004-.045-.002-.045-.001-.045v-17l.001-.045.002-.045.004-.045.006-.045.007-.045.009-.044.011-.045.012-.044.013-.044.015-.044.017-.043.018-.044.02-.043.021-.043.023-.043.024-.043.026-.043.027-.042.029-.042.03-.042.032-.042.033-.042.034-.041.036-.041.037-.041.039-.041.04-.041.041-.04.043-.04.044-.04.046-.04.046-.039.049-.039.049-.039.051-.039.052-.038.053-.038.055-.038.056-.038.057-.037.058-.037.06-.037.061-.036.062-.036.063-.036.064-.036.066-.035.067-.035.068-.035.069-.035.07-.034.072-.034.072-.033.074-.033.151-.066.155-.064.159-.063.164-.061.167-.06.172-.059.176-.057.179-.056.184-.054.187-.053.19-.051.195-.05.198-.048.201-.046.204-.045.208-.043.211-.041.214-.04.217-.038.22-.036.223-.034.226-.032.228-.031.231-.028.234-.027.236-.024.238-.023.241-.02.243-.019.245-.016.247-.015.249-.012.251-.01.253-.008.255-.005.256-.004.258-.001.258.001zm-9.258 20.499v.01l.001.021.003.021.004.022.005.021.006.022.007.022.009.023.01.022.011.023.012.023.013.023.015.023.016.024.017.023.018.024.019.024.021.024.022.025.023.024.024.025.052.049.056.05.061.051.066.051.07.051.075.051.079.052.084.052.088.052.092.052.097.052.102.051.105.052.11.052.114.051.119.051.123.051.127.05.131.05.135.05.139.048.144.049.147.047.152.047.155.047.16.045.163.045.167.043.171.043.176.041.178.041.183.039.187.039.19.037.194.035.197.035.202.033.204.031.209.03.212.029.216.027.219.025.222.024.226.021.23.02.233.018.236.016.24.015.243.012.246.01.249.008.253.005.256.004.259.001.26-.001.257-.004.254-.005.25-.008.247-.011.244-.012.241-.014.237-.016.233-.018.231-.021.226-.021.224-.024.22-.026.216-.027.212-.028.21-.031.205-.031.202-.034.198-.034.194-.036.191-.037.187-.039.183-.04.179-.04.175-.042.172-.043.168-.044.163-.045.16-.046.155-.046.152-.047.148-.048.143-.049.139-.049.136-.05.131-.05.126-.05.123-.051.118-.052.114-.051.11-.052.106-.052.101-.052.096-.052.092-.052.088-.053.083-.051.079-.052.074-.052.07-.051.065-.051.06-.051.056-.05.051-.05.023-.024.023-.025.021-.024.02-.024.019-.024.018-.024.017-.024.015-.023.014-.024.013-.023.012-.023.01-.023.01-.022.008-.022.006-.022.006-.022.004-.022.004-.021.001-.021.001-.021v-4.127l-.077.055-.08.053-.083.054-.085.053-.087.052-.09.052-.093.051-.095.05-.097.05-.1.049-.102.049-.105.048-.106.047-.109.047-.111.046-.114.045-.115.045-.118.044-.12.043-.122.042-.124.042-.126.041-.128.04-.13.04-.132.038-.134.038-.135.037-.138.037-.139.035-.142.035-.143.034-.144.033-.147.032-.148.031-.15.03-.151.03-.153.029-.154.027-.156.027-.158.026-.159.025-.161.024-.162.023-.163.022-.165.021-.166.02-.167.019-.169.018-.169.017-.171.016-.173.015-.173.014-.175.013-.175.012-.177.011-.178.01-.179.008-.179.008-.181.006-.182.005-.182.004-.184.003-.184.002h-.37l-.184-.002-.184-.003-.182-.004-.182-.005-.181-.006-.179-.008-.179-.008-.178-.01-.176-.011-.176-.012-.175-.013-.173-.014-.172-.015-.171-.016-.17-.017-.169-.018-.167-.019-.166-.02-.165-.021-.163-.022-.162-.023-.161-.024-.159-.025-.157-.026-.156-.027-.155-.027-.153-.029-.151-.03-.15-.03-.148-.031-.146-.032-.145-.033-.143-.034-.141-.035-.14-.035-.137-.037-.136-.037-.134-.038-.132-.038-.13-.04-.128-.04-.126-.041-.124-.042-.122-.042-.12-.044-.117-.043-.116-.045-.113-.045-.112-.046-.109-.047-.106-.047-.105-.048-.102-.049-.1-.049-.097-.05-.095-.05-.093-.052-.09-.051-.087-.052-.085-.053-.083-.054-.08-.054-.077-.054v4.127zm0-5.654v.011l.001.021.003.021.004.021.005.022.006.022.007.022.009.022.01.022.011.023.012.023.013.023.015.024.016.023.017.024.018.024.019.024.021.024.022.024.023.025.024.024.052.05.056.05.061.05.066.051.07.051.075.052.079.051.084.052.088.052.092.052.097.052.102.052.105.052.11.051.114.051.119.052.123.05.127.051.131.05.135.049.139.049.144.048.147.048.152.047.155.046.16.045.163.045.167.044.171.042.176.042.178.04.183.04.187.038.19.037.194.036.197.034.202.033.204.032.209.03.212.028.216.027.219.025.222.024.226.022.23.02.233.018.236.016.24.014.243.012.246.01.249.008.253.006.256.003.259.001.26-.001.257-.003.254-.006.25-.008.247-.01.244-.012.241-.015.237-.016.233-.018.231-.02.226-.022.224-.024.22-.025.216-.027.212-.029.21-.03.205-.032.202-.033.198-.035.194-.036.191-.037.187-.039.183-.039.179-.041.175-.042.172-.043.168-.044.163-.045.16-.045.155-.047.152-.047.148-.048.143-.048.139-.05.136-.049.131-.05.126-.051.123-.051.118-.051.114-.052.11-.052.106-.052.101-.052.096-.052.092-.052.088-.052.083-.052.079-.052.074-.051.07-.052.065-.051.06-.05.056-.051.051-.049.023-.025.023-.024.021-.025.02-.024.019-.024.018-.024.017-.024.015-.023.014-.023.013-.024.012-.022.01-.023.01-.023.008-.022.006-.022.006-.022.004-.021.004-.022.001-.021.001-.021v-4.139l-.077.054-.08.054-.083.054-.085.052-.087.053-.09.051-.093.051-.095.051-.097.05-.1.049-.102.049-.105.048-.106.047-.109.047-.111.046-.114.045-.115.044-.118.044-.12.044-.122.042-.124.042-.126.041-.128.04-.13.039-.132.039-.134.038-.135.037-.138.036-.139.036-.142.035-.143.033-.144.033-.147.033-.148.031-.15.03-.151.03-.153.028-.154.028-.156.027-.158.026-.159.025-.161.024-.162.023-.163.022-.165.021-.166.02-.167.019-.169.018-.169.017-.171.016-.173.015-.173.014-.175.013-.175.012-.177.011-.178.009-.179.009-.179.007-.181.007-.182.005-.182.004-.184.003-.184.002h-.37l-.184-.002-.184-.003-.182-.004-.182-.005-.181-.007-.179-.007-.179-.009-.178-.009-.176-.011-.176-.012-.175-.013-.173-.014-.172-.015-.171-.016-.17-.017-.169-.018-.167-.019-.166-.02-.165-.021-.163-.022-.162-.023-.161-.024-.159-.025-.157-.026-.156-.027-.155-.028-.153-.028-.151-.03-.15-.03-.148-.031-.146-.033-.145-.033-.143-.033-.141-.035-.14-.036-.137-.036-.136-.037-.134-.038-.132-.039-.13-.039-.128-.04-.126-.041-.124-.042-.122-.043-.12-.043-.117-.044-.116-.044-.113-.046-.112-.046-.109-.046-.106-.047-.105-.048-.102-.049-.1-.049-.097-.05-.095-.051-.093-.051-.09-.051-.087-.053-.085-.052-.083-.054-.08-.054-.077-.054v4.139zm0-5.666v.011l.001.02.003.022.004.021.005.022.006.021.007.022.009.023.01.022.011.023.012.023.013.023.015.023.016.024.017.024.018.023.019.024.021.025.022.024.023.024.024.025.052.05.056.05.061.05.066.051.07.051.075.052.079.051.084.052.088.052.092.052.097.052.102.052.105.051.11.052.114.051.119.051.123.051.127.05.131.05.135.05.139.049.144.048.147.048.152.047.155.046.16.045.163.045.167.043.171.043.176.042.178.04.183.04.187.038.19.037.194.036.197.034.202.033.204.032.209.03.212.028.216.027.219.025.222.024.226.021.23.02.233.018.236.017.24.014.243.012.246.01.249.008.253.006.256.003.259.001.26-.001.257-.003.254-.006.25-.008.247-.01.244-.013.241-.014.237-.016.233-.018.231-.02.226-.022.224-.024.22-.025.216-.027.212-.029.21-.03.205-.032.202-.033.198-.035.194-.036.191-.037.187-.039.183-.039.179-.041.175-.042.172-.043.168-.044.163-.045.16-.045.155-.047.152-.047.148-.048.143-.049.139-.049.136-.049.131-.051.126-.05.123-.051.118-.052.114-.051.11-.052.106-.052.101-.052.096-.052.092-.052.088-.052.083-.052.079-.052.074-.052.07-.051.065-.051.06-.051.056-.05.051-.049.023-.025.023-.025.021-.024.02-.024.019-.024.018-.024.017-.024.015-.023.014-.024.013-.023.012-.023.01-.022.01-.023.008-.022.006-.022.006-.022.004-.022.004-.021.001-.021.001-.021v-4.153l-.077.054-.08.054-.083.053-.085.053-.087.053-.09.051-.093.051-.095.051-.097.05-.1.049-.102.048-.105.048-.106.048-.109.046-.111.046-.114.046-.115.044-.118.044-.12.043-.122.043-.124.042-.126.041-.128.04-.13.039-.132.039-.134.038-.135.037-.138.036-.139.036-.142.034-.143.034-.144.033-.147.032-.148.032-.15.03-.151.03-.153.028-.154.028-.156.027-.158.026-.159.024-.161.024-.162.023-.163.023-.165.021-.166.02-.167.019-.169.018-.169.017-.171.016-.173.015-.173.014-.175.013-.175.012-.177.01-.178.01-.179.009-.179.007-.181.006-.182.006-.182.004-.184.003-.184.001-.185.001-.185-.001-.184-.001-.184-.003-.182-.004-.182-.006-.181-.006-.179-.007-.179-.009-.178-.01-.176-.01-.176-.012-.175-.013-.173-.014-.172-.015-.171-.016-.17-.017-.169-.018-.167-.019-.166-.02-.165-.021-.163-.023-.162-.023-.161-.024-.159-.024-.157-.026-.156-.027-.155-.028-.153-.028-.151-.03-.15-.03-.148-.032-.146-.032-.145-.033-.143-.034-.141-.034-.14-.036-.137-.036-.136-.037-.134-.038-.132-.039-.13-.039-.128-.041-.126-.041-.124-.041-.122-.043-.12-.043-.117-.044-.116-.044-.113-.046-.112-.046-.109-.046-.106-.048-.105-.048-.102-.048-.1-.05-.097-.049-.095-.051-.093-.051-.09-.052-.087-.052-.085-.053-.083-.053-.08-.054-.077-.054v4.153zm8.74-8.179l-.257.004-.254.005-.25.008-.247.011-.244.012-.241.014-.237.016-.233.018-.231.021-.226.022-.224.023-.22.026-.216.027-.212.028-.21.031-.205.032-.202.033-.198.034-.194.036-.191.038-.187.038-.183.04-.179.041-.175.042-.172.043-.168.043-.163.045-.16.046-.155.046-.152.048-.148.048-.143.048-.139.049-.136.05-.131.05-.126.051-.123.051-.118.051-.114.052-.11.052-.106.052-.101.052-.096.052-.092.052-.088.052-.083.052-.079.052-.074.051-.07.052-.065.051-.06.05-.056.05-.051.05-.023.025-.023.024-.021.024-.02.025-.019.024-.018.024-.017.023-.015.024-.014.023-.013.023-.012.023-.01.023-.01.022-.008.022-.006.023-.006.021-.004.022-.004.021-.001.021-.001.021.001.021.001.021.004.021.004.022.006.021.006.023.008.022.01.022.01.023.012.023.013.023.014.023.015.024.017.023.018.024.019.024.02.025.021.024.023.024.023.025.051.05.056.05.06.05.065.051.07.052.074.051.079.052.083.052.088.052.092.052.096.052.101.052.106.052.11.052.114.052.118.051.123.051.126.051.131.05.136.05.139.049.143.048.148.048.152.048.155.046.16.046.163.045.168.043.172.043.175.042.179.041.183.04.187.038.191.038.194.036.198.034.202.033.205.032.21.031.212.028.216.027.22.026.224.023.226.022.231.021.233.018.237.016.241.014.244.012.247.011.25.008.254.005.257.004.26.001.26-.001.257-.004.254-.005.25-.008.247-.011.244-.012.241-.014.237-.016.233-.018.231-.021.226-.022.224-.023.22-.026.216-.027.212-.028.21-.031.205-.032.202-.033.198-.034.194-.036.191-.038.187-.038.183-.04.179-.041.175-.042.172-.043.168-.043.163-.045.16-.046.155-.046.152-.048.148-.048.143-.048.139-.049.136-.05.131-.05.126-.051.123-.051.118-.051.114-.052.11-.052.106-.052.101-.052.096-.052.092-.052.088-.052.083-.052.079-.052.074-.051.07-.052.065-.051.06-.05.056-.05.051-.05.023-.025.023-.024.021-.024.02-.025.019-.024.018-.024.017-.023.015-.024.014-.023.013-.023.012-.023.01-.023.01-.022.008-.022.006-.023.006-.021.004-.022.004-.021.001-.021.001-.021-.001-.021-.001-.021-.004-.021-.004-.022-.006-.021-.006-.023-.008-.022-.01-.022-.01-.023-.012-.023-.013-.023-.014-.023-.015-.024-.017-.023-.018-.024-.019-.024-.02-.025-.021-.024-.023-.024-.023-.025-.051-.05-.056-.05-.06-.05-.065-.051-.07-.052-.074-.051-.079-.052-.083-.052-.088-.052-.092-.052-.096-.052-.101-.052-.106-.052-.11-.052-.114-.052-.118-.051-.123-.051-.126-.051-.131-.05-.136-.05-.139-.049-.143-.048-.148-.048-.152-.048-.155-.046-.16-.046-.163-.045-.168-.043-.172-.043-.175-.042-.179-.041-.183-.04-.187-.038-.191-.038-.194-.036-.198-.034-.202-.033-.205-.032-.21-.031-.212-.028-.216-.027-.22-.026-.224-.023-.226-.022-.231-.021-.233-.018-.237-.016-.241-.014-.244-.012-.247-.011-.25-.008-.254-.005-.257-.004-.26-.001-.26.001z"/></symbol></defs><defs><symbol id="adoc-diagram-3-clock" width="24" height="24"><path transform="scale(.5)" d="M12 2c5.514 0 10 4.486 10 10s-4.486 10-10 10-10-4.486-10-10 4.486-10 10-10zm0-2c-6.627 0-12 5.373-12 12s5.373 12 12 12 12-5.373 12-12-5.373-12-12-12zm5.848 12.459c.202.038.202.333.001.372-1.907.361-6.045 1.111-6.547 1.111-.719 0-1.301-.582-1.301-1.301 0-.512.77-5.447 1.125-7.445.034-.192.312-.181.343.014l.985 6.238 5.394 1.011z"/></symbol></defs><defs><marker id="adoc-diagram-3-arrowhead" refX="7.9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M -1 0 L 10 5 L 0 10 z"/></marker></defs><defs><marker id="adoc-diagram-3-crosshead" markerWidth="15" markerHeight="8" orient="auto" refX="4" refY="4.5"><path fill="none" stroke="#000000" stroke-width="1pt" d="M 1,2 L 6,7 M 6,2 L 1,7" style="stroke-dasharray: 0, 0;"/></marker></defs><defs><marker id="adoc-diagram-3-filled-head" refX="15.5" refY="7" markerWidth="20" markerHeight="28" orient="auto"><path d="M 18,7 L9,13 L14,7 L9,1 Z"/></marker></defs><defs><marker id="adoc-diagram-3-sequencenumber" refX="15" refY="15" markerWidth="60" markerHeight="40" orient="auto"><circle cx="15" cy="15" r="6"/></marker></defs><defs><marker id="adoc-diagram-3-solidTopArrowHead" refX="7.9" refY="7.25" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M 0 0 L 10 8 L 0 8 z"/></marker></defs><defs><marker id="adoc-diagram-3-solidBottomArrowHead" refX="7.9" refY="0.75" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M 0 0 L 10 0 L 0 8 z"/></marker></defs><defs><marker id="adoc-diagram-3-stickTopArrowHead" refX="7.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M 0 0 L 7 7" stroke="black" stroke-width="1.5" fill="none"/></marker></defs><defs><marker id="adoc-diagram-3-stickBottomArrowHead" refX="7.5" refY="0" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M 0 7 L 7 0" stroke="black" stroke-width="1.5" fill="none"/></marker></defs><g data-et="control-structure" data-id="i14"><line x1="-4" y1="751" x2="146" y2="751" class="loopLine"/><line x1="146" y1="751" x2="146" y2="1151" class="loopLine"/><line x1="-4" y1="1151" x2="146" y2="1151" class="loopLine"/><line x1="-4" y1="751" x2="-4" y2="1151" class="loopLine"/><line x1="-4" y1="941" x2="146" y2="941" class="loopLine" style="stroke-dasharray: 3, 3;"/><polygon points="-4,751 46,751 46,764 37.6,771 -4,771" class="labelBox"/><text x="21" y="764" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="labelText" style="font-size: 16px; font-weight: 400;">alt</text><text x="96" y="769" text-anchor="middle" class="loopText" style="font-size: 16px; font-weight: 400;"><tspan x="96">[missing</tspan></text><text x="96" y="788" text-anchor="middle" class="loopText" style="font-size: 16px; font-weight: 400;"><tspan x="96">count &gt;</tspan></text><text x="96" y="807" text-anchor="middle" class="loopText" style="font-size: 16px; font-weight: 400;"><tspan x="96">0]</tspan></text><text x="71" y="959" text-anchor="middle" class="sectionTitle" style="font-size: 16px; font-weight: 400;">[missing</text><text x="71" y="978" text-anchor="middle" class="sectionTitle" style="font-size: 16px; font-weight: 400;">count</text><text x="71" y="997" text-anchor="middle" class="sectionTitle" style="font-size: 16px; font-weight: 400;">== 0]</text></g><text x="450" y="114" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 600; fill: #654600;">LoadSnapshot</text><text x="450" y="133" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #6b7280;">(old.json)</text><line x1="77" y1="181" x2="828.5" y2="181" class="messageLine0" data-et="message" data-id="i1" data-from="CLI" data-to="FS" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" style="fill: none;"/><line x1="70" y1="181" x2="70" y2="181" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="70" y="185" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">1</text><text x="453" y="196" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #505050; fill-opacity: 0.82;">✅ Snapshot old</text><line x1="837.5" y1="239" x2="74" y2="239" class="messageLine1" data-et="message" data-id="i2" data-from="FS" data-to="CLI" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" style="stroke-dasharray: 3, 3; fill: none;"/><line x1="832.5" y1="239" x2="832.5" y2="239" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="832.5" y="243" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">2</text><text x="165" y="254" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 600; fill: #654600;">Scan</text><text x="165" y="273" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #6b7280;">(本机)</text><line x1="77" y1="321" x2="258" y2="321" class="messageLine0" data-et="message" data-id="i3" data-from="CLI" data-to="INV" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" style="fill: none;"/><line x1="70" y1="321" x2="70" y2="321" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="70" y="325" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">3</text><text x="168" y="336" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #654600; fill-opacity: 0.82;">✅ Snapshot new</text><line x1="267" y1="379" x2="74" y2="379" class="messageLine1" data-et="message" data-id="i4" data-from="INV" data-to="CLI" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" style="stroke-dasharray: 3, 3; fill: none;"/><line x1="262" y1="379" x2="262" y2="379" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="262" y="383" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">4</text><text x="263" y="394" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 600; fill: #654600;">Compare</text><text x="263" y="413" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #6b7280;">(old, new, options)</text><line x1="77" y1="461" x2="455" y2="461" class="messageLine0" data-et="message" data-id="i5" data-from="CLI" data-to="CMP" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" style="fill: none;"/><line x1="70" y1="461" x2="70" y2="461" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="70" y="465" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">5</text><text x="266" y="476" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #654600; fill-opacity: 0.82;">✅ Diff + missing count</text><line x1="464" y1="519" x2="74" y2="519" class="messageLine1" data-et="message" data-id="i6" data-from="CMP" data-to="CLI" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" style="stroke-dasharray: 3, 3; fill: none;"/><line x1="459" y1="519" x2="459" y2="519" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="459" y="523" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">6</text><text x="354" y="534" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 600; fill: #654600;">ComparePage</text><text x="354" y="553" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #6b7280;">(diff)</text><line x1="77" y1="601" x2="637.5" y2="601" class="messageLine0" data-et="message" data-id="i7" data-from="CLI" data-to="RH" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" style="fill: none;"/><line x1="70" y1="601" x2="70" y2="601" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="70" y="605" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">7</text><text x="357" y="616" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #654600; fill-opacity: 0.82;">✅ HTML text</text><line x1="646.5" y1="659" x2="74" y2="659" class="messageLine1" data-et="message" data-id="i8" data-from="RH" data-to="CLI" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" style="stroke-dasharray: 3, 3; fill: none;"/><line x1="641.5" y1="659" x2="641.5" y2="659" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="641.5" y="663" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">8</text><text x="450" y="674" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 600; fill: #654600;">WriteFile</text><text x="450" y="693" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #6b7280;">(report.html)</text><line x1="77" y1="741" x2="828.5" y2="741" class="messageLine0" data-et="message" data-id="i9" data-from="CLI" data-to="FS" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" style="fill: none;"/><line x1="70" y1="741" x2="70" y2="741" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="70" y="745" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">9</text><text x="71" y="853" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #654600; fill-opacity: 0.82;">exit code 2</text><path d="M 71,896 C 131,886 131,926 71,916" class="messageLine1" data-et="message" data-id="i11" data-from="CLI" data-to="CLI" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" x1="77" style="stroke-dasharray: 3, 3; fill: none;"/><line x1="70" y1="896" x2="70" y2="896" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="70" y="900" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">10</text><text x="71" y="1038" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle" class="messageText" dy="1em" style="font-size: 16px; font-weight: 400; fill: #654600; fill-opacity: 0.82;">exit code 0</text><path d="M 71,1081 C 131,1071 131,1111 71,1101" class="messageLine1" data-et="message" data-id="i13" data-from="CLI" data-to="CLI" stroke-width="2" stroke="none" marker-end="url(#adoc-diagram-3-arrowhead)" x1="77" style="stroke-dasharray: 3, 3; fill: none;"/><line x1="70" y1="1081" x2="70" y2="1081" stroke-width="0" marker-start="url(#adoc-diagram-3-sequencenumber)"/><text x="70" y="1085" font-family="sans-serif" font-size="12px" text-anchor="middle" class="sequenceNumber">11</text></svg></figure><label class="fig-zoom" for="adoc-fig-3" data-off="查看原始大小" data-on="适应宽度" style="display:none"></label></div><p class="caption"><span class="fig-no">图 3</span> · <span class="fig-title">compare 命令如何从两份快照得到核对报告</span></p>
+<p>①-③ 读旧快照并扫描本机；④-⑦ 核对、渲染、写文件；最后按缺失数决定退出码。</p>
+<h3 id="清单页只读由四层保证">清单页只读由四层保证<a class="anchor" href="#清单页只读由四层保证" aria-label="链接到本节">#</a></h3>
+<ol>
+<li>条目的风险级别是仅提示（<code>InfoOnly</code>），执行按钮不计入这类条目。</li>
+<li><code class="tk-fn">MainWindow::OnExecute</code> 对本页直接返回提示，列表也不绘制复选框。</li>
+<li><code class="tk-fn">AiDelete::LoadUniverse</code> 的路径全集是显式列表（<code class="tk-file">MiniSys/src/core/AiDelete.cpp:105</code>），软件清单不在其中。</li>
+<li><code class="tk-fn">AiDelete::Evaluate</code> 对任何 <code>InfoOnly</code> 行按 <code class="tk-const">SKIPPED_PROTECTED</code> 拒绝，不管它来自哪个缓存文件。</li>
+</ol>
+<h2 id="备选方案">备选方案<a class="anchor" href="#备选方案" aria-label="链接到本节">#</a></h2>
+<p class="tab-no">表 9</p><div class="tbl" id="tab-9"><table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not chosen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WMI <code>Win32_Product</code> 枚举</td>
+<td>只含 MSI 产品；查询会触发 Windows Installer 一致性检查</td>
+</tr>
+<tr>
+<td>调 <code>winget list</code> / <code>winget export</code></td>
+<td>依赖应用安装程序，启动慢，未安装时不可用</td>
+</tr>
+<tr>
+<td>复用 <code>AppScanner</code> 并放宽过滤</td>
+<td>它与迁移语义绑定，改过滤会影响迁移页</td>
+</tr>
+<tr>
+<td>用 <code class="tk-fn">FindPackages()</code> 枚举所有用户的包</td>
+<td>官方文档写明需要管理员权限，而 exe 现在是 asInvoker</td>
+</tr>
+<tr>
+<td>在界面线程直接导出</td>
+<td>扫描加写文件会卡住窗口约 1–2 秒</td>
+</tr>
+<tr>
+<td>报表模板放成外部文件</td>
+<td>破坏“单 exe 可携带”，新电脑要多拷一个文件</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="兼容性与迁移">兼容性与迁移<a class="anchor" href="#兼容性与迁移" aria-label="链接到本节">#</a></h2>
+<p class="tab-no">表 10</p><div class="tbl" id="tab-10"><table>
+<thead>
+<tr>
+<th>既有行为</th>
+<th>影响</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TabId</code> 的数值</td>
+<td>不变</td>
+<td>新页取值 6；显示顺序单独定义，不随数值</td>
+</tr>
+<tr>
+<td><code>settings.lastTab</code>、结果缓存文件名</td>
+<td>不变</td>
+<td>旧设置与旧缓存原样可用</td>
+</tr>
+<tr>
+<td><code>scan</code>（默认全部页）</td>
+<td>多扫一页</td>
+<td>增加约 1–2 秒，结果镜像为 <code class="tk-file">results-software.jsonl</code></td>
+</tr>
+<tr>
+<td><code>AiDelete</code> 的路径全集</td>
+<td>不变</td>
+<td>显式列表里没有软件清单，补一条单元测试锁住</td>
+</tr>
+<tr>
+<td>空闲维护的失效行清理</td>
+<td>跳过软件清单页</td>
+<td>注册表路径不是文件路径，不能按索引判定存在</td>
+</tr>
+<tr>
+<td>编译</td>
+<td>多一个 C++20 编译单元</td>
+<td>只对 <code class="tk-file">AppxPackages.cpp</code> 设置 <code>stdcpp20</code>，其余仍是 C++17</td>
+</tr>
+<tr>
+<td>CLI 用法错误的退出码</td>
+<td>由 0 变为 1</td>
+<td>帮助文字一直写着「1 用法/文件错误」，之前打错参数也返回 0；现在只有显式 <code>help</code> 返回 0</td>
+</tr>
+<tr>
+<td><code class="tk-flag">--out</code> / <code class="tk-flag">--html</code> / <code class="tk-flag">--json</code></td>
+<td>只对 <code>inventory</code> / <code>compare</code> 生效</td>
+<td>旧命令里它们仍是未知旗标，照旧忽略（<code>delete --json req.json</code> 含义不变）</td>
+</tr>
+<tr>
+<td>说明卡片高度</td>
+<td>按实际行距计算</td>
+<td>原公式每行少算 2 px，5 行的说明最后一行被裁掉一半；软件清单是第一个 5 行的页面</td>
+</tr>
+<tr>
+<td>「设置」对话框的直达按钮</td>
+<td>每个标签页一个，共 7 个</td>
+<td>标签名独占一行，不再横向溢出</td>
+</tr>
+</tbody>
+</table></div>
+<p>回滚：本方案不写注册表、不删文件；撤销提交即可，用户数据只多一个可选的分类覆盖文件。</p>
+<h2 id="风险--未决问题">风险 / 未决问题<a class="anchor" href="#风险--未决问题" aria-label="链接到本节">#</a></h2>
+<p class="tab-no">表 11</p><div class="tbl" id="tab-11"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Issue / Risk</th>
+<th>Impact</th>
+<th>Status</th>
+<th>Owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="id">R-101</td>
+<td>两台电脑显示语言不同时，商店应用的本地化显示名对不上</td>
+<td><span class="tag tone-warn">Medium</span></td>
+<td><span class="tag tone-info">Open：按包标识名作第二身份键</span><span class="status-note">仍不一致时人工核对</span></td>
+<td>开发</td>
+</tr>
+<tr>
+<td class="id">R-102</td>
+<td>分类规则基于关键词，冷门软件会落到未分类</td>
+<td><span class="tag tone-success">Low</span></td>
+<td><span class="tag tone-info">Open：看板的“未分类”指标提示用户右键归类</span></td>
+<td>开发</td>
+</tr>
+<tr>
+<td class="id">R-103</td>
+<td><code>EstimatedSize</code> 由安装器自报，可能偏差</td>
+<td><span class="tag tone-success">Low</span></td>
+<td>Open：报表用 <code>≈</code> 标注估算值</td>
+<td>开发</td>
+</tr>
+<tr>
+<td class="id">R-104</td>
+<td>C++/WinRT 在 C++17 模式下依赖已弃用的 <code class="tk-var">&lt;experimental/coroutine&gt;</code></td>
+<td><span class="tag tone-warn">Medium</span></td>
+<td><span class="tag tone-info">Open：该文件单独用 C++20 编译</span><span class="status-note">已实测通过</span></td>
+<td>开发</td>
+</tr>
+<tr>
+<td class="id">R-105</td>
+<td>快照含主机名与用户名</td>
+<td><span class="tag tone-success">Low</span></td>
+<td><span class="tag tone-info">Open：文件只落在用户指定位置</span><span class="status-note">不自动上传</span></td>
+<td>用户</td>
+</tr>
+<tr>
+<td class="id">R-106</td>
+<td><code class="tk-file">MiniSys.exe</code> 动态链接 VC++ 运行库，全新电脑可能没有 <code class="tk-file">VCRUNTIME140.dll</code></td>
+<td><span class="tag tone-warn">Medium</span></td>
+<td><span class="tag tone-info">Open：文档与 skill 写明先装微软 VC++ 运行库；是否改为静态链接见待确认项</span></td>
+<td>用户</td>
+</tr>
+<tr>
+<td class="id">R-107</td>
+<td>分类下拉、右键菜单、文件保存对话框是弹出式交互</td>
+<td><span class="tag tone-success">Low</span></td>
+<td><span class="tag tone-info">Open：只做了代码审查</span><span class="status-note">没有做自动化探测（探测会在用户桌面上弹出菜单、抢占鼠标）</span></td>
+<td>开发</td>
+</tr>
+<tr>
+<td class="id">R-108</td>
+<td>带版本号的显示名没有统一规律，规则表覆盖不到的写法会把一个产品拆成两个</td>
+<td><span class="tag tone-success">Low</span></td>
+<td><span class="tag tone-info">Open：本机 164 条实测无拆分；对比报告里表现为「缺失 + 新增」成对出现</span><span class="status-note">容易认出来</span></td>
+<td>开发</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="上线与测试">上线与测试<a class="anchor" href="#上线与测试" aria-label="链接到本节">#</a></h2>
+<p class="tab-no">表 12</p><div class="tbl" id="tab-12"><table>
+<thead>
+<tr>
+<th class="num">阶段</th>
+<th>内容</th>
+<th>验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="num"><span class="tag tone-neutral phase">阶段 1</span></td>
+<td>核心模块：枚举、规范化、分类、快照</td>
+<td>单元测试：规则表、规范化样例、快照往返、相对路径</td>
+</tr>
+<tr>
+<td class="num"><span class="tag tone-neutral phase">阶段 2</span></td>
+<td>核对引擎与报表</td>
+<td>单元测试：六种状态、版本比较、HTML 转义</td>
+</tr>
+<tr>
+<td class="num"><span class="tag tone-neutral phase">阶段 3</span></td>
+<td>CLI 与界面</td>
+<td>CLI 解析测试、无头界面测试、<code class="tk-flag">-selftest</code> 布局自检</td>
+</tr>
+<tr>
+<td class="num"><span class="tag tone-neutral phase">阶段 4</span></td>
+<td>本机实跑</td>
+<td><code>inventory</code>、<code>compare</code> 各跑一次，截图核对</td>
+</tr>
+</tbody>
+</table></div>
+<p>实际结果（v2.29 build 161）：测试从 167 个增加到 236 个，233 通过、3 跳过（2 个需要第二块物理盘，
+1 个真机扫描默认跳过，设 <code>MINISYS_TESTS_REAL_SCAN=1</code> 才跑，约 10 秒）。<code class="tk-flag">-selftest</code> 退出码 0。
+真机上 <code>inventory</code> 读到 164 项 / 70.41 GB，用时约 5.5 秒；自己和自己对比是 129 项一致、30 项不参与核对。</p>
+<p>写测试时抓到并修掉的缺陷（都在本轮提交里）：</p>
+<p class="tab-no">表 13</p><div class="tbl" id="tab-13"><table>
+<thead>
+<tr>
+<th>缺陷</th>
+<th>后果</th>
+<th>怎么发现的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>update</code> 不算版本词</td>
+<td>「Java 8 Update 391」与「411」被当成两个产品，报告为缺失 + 新增</td>
+<td>规范化测试</td>
+</tr>
+<tr>
+<td>「写法不同」的分支永远走不到（先判了 <code>&gt; 0</code>，而“无法排序”的返回值是 2）</td>
+<td>无法比较的版本被报成「新机版本更旧」</td>
+<td>对比测试</td>
+</tr>
+<tr>
+<td>同一产品的同一版本按字符串判等</td>
+<td>商店应用在注册表和包里各一行</td>
+<td>真机实跑</td>
+</tr>
+<tr>
+<td><code class="tk-flag">--out</code> 给相对路径时写不出清单</td>
+<td><code>inventory --out 清单.json</code> 退出码 1</td>
+<td>真机实跑</td>
+</tr>
+<tr>
+<td>快照读回后版本号多一个 <code>MiniSys </code> 前缀</td>
+<td>存过一次的快照再存会变成 <code>MiniSys MiniSys v2.29</code></td>
+<td>往返测试</td>
+</tr>
+<tr>
+<td>降序排序时没登记的值排在最前</td>
+<td>版本列降序时「—」在第一行</td>
+<td>无头界面测试</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="评审清单">评审清单<a class="anchor" href="#评审清单" aria-label="链接到本节">#</a></h2>
+<ul class="tasks">
+<li class="task done">Every new edge in the diagrams points to a requirement or a decision</li>
+<li class="task done">Failure paths converge on a named fallback</li>
+<li class="task done">Backward compatibility and rollback are stated</li>
+<li class="task done">Every open issue has an owner</li>
+<li class="task done">清单页没有任何删除入口，且不进入路径全集</li>
+<li class="task done">两份快照的核对结果可被脚本读取（退出码 + JSON）</li>
+</ul>
+<h2 id="待确认项">待确认项<a class="anchor" href="#待确认项" aria-label="链接到本节">#</a></h2>
+<ul class="tasks">
+<li class="task">新电脑的显示语言是否与旧电脑一致？（不一致时商店应用按包标识名再匹配一次）</li>
+<li class="task">是否需要在核对报告里直接给出 <code>winget install</code> 命令？（需要本机 winget 匹配，暂未做）</li>
+<li class="task">是否把 <code class="tk-file">MiniSys.exe</code> 改为静态链接运行库（<code class="tk-file">/MT</code>）？改了之后新电脑不用先装 VC++ 运行库；代价是两个工程
+的 CRT 设置要一起改、exe 变大一些，而且不再随系统自动更新运行库。微软文档的建议是用运行库包集中部署。</li>
+</ul>
+<h2 id="术语表">术语表<a class="anchor" href="#术语表" aria-label="链接到本节">#</a></h2>
+<p class="tab-no">表 14</p><div class="tbl" id="tab-14"><table>
+<thead>
+<tr>
+<th class="fit">术语</th>
+<th>全称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="fit">AI</td>
+<td>Artificial Intelligence</td>
+<td>人工智能；本方案指 <code>copilot</code>、<code>ollama</code> 一类工具的分类</td>
+</tr>
+<tr>
+<td class="fit">MSI</td>
+<td>Microsoft Installer</td>
+<td>Windows 安装包技术，产品登记在 Uninstall 键下</td>
+</tr>
+<tr>
+<td class="fit">MSIX</td>
+<td>Windows 应用包格式</td>
+<td>商店应用与多数 Windows 自带应用使用的包格式</td>
+</tr>
+<tr>
+<td class="fit">WMI</td>
+<td>Windows Management Instrumentation</td>
+<td>Windows 的管理数据接口，<code>Win32_Product</code> 属于它</td>
+</tr>
+<tr>
+<td class="fit">NVIDIA</td>
+<td>NVIDIA Corporation</td>
+<td>显卡厂商；本方案用发布者名识别驱动类软件</td>
+</tr>
+<tr>
+<td class="fit">MTA</td>
+<td>Multithreaded Apartment</td>
+<td>多线程单元；等待异步操作时不会阻塞调用线程</td>
+</tr>
+<tr>
+<td class="fit">VC</td>
+<td>Visual C++</td>
+<td>微软的 C++ 开发工具；「VC++ 运行库」指它附带的 Visual C++ Redistributable（<code class="tk-file">VCRUNTIME140.dll</code> 等）</td>
+</tr>
+<tr>
+<td class="fit">CRT</td>
+<td>C Run-Time</td>
+<td>C / C++ 运行库；<code class="tk-file">/MT</code> 是把它静态链接进 exe 的编译选项</td>
+</tr>
+<tr>
+<td class="fit">MSVC</td>
+<td>Microsoft C/C++ Compiler</td>
+<td>Visual Studio 自带的 C++ 编译器，本工程用它构建</td>
+</tr>
+</tbody>
+</table></div>
+<details class="fold"><summary><h2 id="附录-a官方依据">附录 A：官方依据<a class="anchor" href="#附录-a官方依据" aria-label="链接到本节">#</a></h2></summary>
+<p class="tab-no">表 15</p><div class="tbl" id="tab-15"><table>
+<thead>
+<tr>
+<th>主题</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Uninstall 键的各值含义</td>
+<td><a href="https://learn.microsoft.com/en-us/windows/win32/msi/uninstall-registry-key">Windows Installer Properties for the Uninstall Registry Key</a></td>
+</tr>
+<tr>
+<td><code>SystemComponent=1</code> 使条目不出现在“程序和功能”</td>
+<td><a href="https://learn.microsoft.com/en-us/windows/win32/msi/arpsystemcomponent">Windows Installer 文档：<code class="tk-const">ARPSYSTEMCOMPONENT</code> 属性</a></td>
+</tr>
+<tr>
+<td><code class="tk-fn">FindPackages()</code> 需要管理员权限</td>
+<td><a href="https://learn.microsoft.com/en-us/uwp/api/windows.management.deployment.packagemanager.findpackages">PackageManager.FindPackages Method</a></td>
+</tr>
+<tr>
+<td><code class="tk-fn">FindPackagesForUser("")</code> 取当前用户的包</td>
+<td><a href="https://learn.microsoft.com/en-us/uwp/api/windows.management.deployment.packagemanager.findpackagesforuser">PackageManager.FindPackagesForUser Method</a></td>
+</tr>
+<tr>
+<td><code>winget export</code> 只导出能匹配软件源的应用</td>
+<td><a href="https://learn.microsoft.com/en-us/windows/package-manager/winget/export">winget export</a></td>
+</tr>
+<tr>
+<td><code>winget import</code> 批量安装</td>
+<td><a href="https://learn.microsoft.com/en-us/windows/package-manager/winget/import">winget import</a></td>
+</tr>
+<tr>
+<td>换机迁移的官方做法</td>
+<td><a href="https://support.microsoft.com/en-us/windows/experience/backup-recovery/move-your-files-to-a-new-windows-pc-using-an-external-storage-device">Move your files to a new Windows PC</a></td>
+</tr>
+<tr>
+<td>用 MSVC 构建的程序部署时，目标机器要装同版本或更新的 VC++ 运行库</td>
+<td><a href="https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist">Latest supported Visual C++ Redistributable downloads</a>（x64 永久链接 <code class="tk-file">https://aka.ms/vc14/vc_redist.x64.exe</code>）</td>
+</tr>
+<tr>
+<td>微软推荐用运行库包集中部署，而不是把 DLL 放进程序目录</td>
+<td><a href="https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files">Redistribute Visual C++ Files</a></td>
+</tr>
+</tbody>
+</table></div>
+</details><details class="fold"><summary><h2 id="附录-b快照-json-结构">附录 B：快照 JSON 结构<a class="anchor" href="#附录-b快照-json-结构" aria-label="链接到本节">#</a></h2></summary>
+<pre data-lang="json"><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"schema"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"minisys-software-inventory/1"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"tool"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"MiniSys v2.29 build 143"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"generatedAt"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2026-12-20 14:05:12"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"machine"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">"host"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"DESKTOP-OLD7"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"osCaption"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Windows 11 Pro"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"osVersion"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"10.0.26100"</span><span class="hljs-punctuation">,</span>
+               <span class="hljs-attr">"model"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Lenovo 20YQ001BCD"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"cpu"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"11th Gen Intel Core i7-11800H"</span><span class="hljs-punctuation">,</span>
+               <span class="hljs-attr">"ramBytes"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">34359738368</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"drives"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">"root"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"C:\\"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"totalBytes"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"freeBytes"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"categories"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">"dev"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"开发工具"</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"summary"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">"total"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">130</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"totalBytes"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"arp"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">112</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"appx"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">18</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"uncategorized"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">6</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"byCategory"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"entries"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">"matchKey"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"git"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"alias"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">""</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"name"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Git"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"version"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2.52.0"</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-attr">"publisher"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"The Git Development Community"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"category"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"dev"</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-attr">"sources"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"Arp64"</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"installLocation"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"C:\\Program Files\\Git"</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-attr">"sizeBytes"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">362</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"sizeSource"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Estimated"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"installDate"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2025-12-04"</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-attr">"isInbox"</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"isUpdate"</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"isHidden"</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"reparseTarget"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">""</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"urlInfo"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">""</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+
+<p><code>sizeSource</code> 取 <code>Estimated</code>、<code>Measured</code> 或 <code>Unknown</code>；<code>sources</code> 取 <code>Arp64</code>、<code>Arp32</code>、<code>ArpUser</code>、<code>Appx</code>。</p>
+</details>
+<footer>导出自 DESIGN-v2.29-software-inventory.md · 2026-12-20 06:46 · tech-doc export_html (static, Mermaid 11, reader theme)</footer>
+</div>
+</main>
+</div>
+<script>(function () {
+  var nav = document.querySelector("nav.sidebar"), lay = document.querySelector(".layout");
+  if (!nav || !lay || !window.PointerEvent) return;
+  var root = document.documentElement, KEY = "tech-doc:contents-width", MIN = 150, cur = 0;
+  var bar = document.createElement("div");
+  bar.className = "resizer"; bar.tabIndex = 0;
+  bar.setAttribute("role", "separator"); bar.setAttribute("aria-orientation", "vertical");
+  bar.setAttribute("aria-label", nav.getAttribute("aria-label") || "Contents");
+  lay.appendChild(bar); root.classList.add("js");
+  function place() { bar.style.left = nav.offsetLeft + nav.offsetWidth + (parseFloat(getComputedStyle(lay).columnGap) || 0) / 2 - bar.offsetWidth / 2 + "px"; }
+  function set(w) {
+    cur = Math.round(Math.max(MIN, Math.min(Math.min(560, window.innerWidth * 0.45), w)));
+    nav.style.width = cur + "px"; place();
+  }
+  function save() { try { localStorage.setItem(KEY, cur); } catch (e) {} }
+  try { var s = +localStorage.getItem(KEY); if (s) set(s); } catch (e) {}
+  place();
+  function reset() { cur = 0; nav.style.width = ""; place(); try { localStorage.removeItem(KEY); } catch (e) {} }
+  var last = 0;
+  bar.addEventListener("pointerdown", function (e) {
+    if (e.button) return;
+    var x0 = e.clientX, w0 = nav.offsetWidth, moved = false;
+    bar.setPointerCapture(e.pointerId); root.classList.add("dragging"); e.preventDefault();
+    function move(ev) { if (Math.abs(ev.clientX - x0) > 3) moved = true; set(w0 + ev.clientX - x0); }
+    function stop() {
+      bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", stop); bar.removeEventListener("pointercancel", stop);
+      root.classList.remove("dragging");
+      if (moved) { last = 0; save(); return; }
+      var t = Date.now();
+      if (t - last < 500) { last = 0; reset(); } else { last = t; }
+    }
+    bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", stop); bar.addEventListener("pointercancel", stop);
+  });
+  bar.addEventListener("keydown", function (e) {
+    var d = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
+    if (d) { e.preventDefault(); set(nav.offsetWidth + d); save(); }
+  });
+  window.addEventListener("resize", function () { if (cur) set(cur); place(); });
+  window.addEventListener("load", place);
+  if (window.ResizeObserver) new ResizeObserver(place).observe(nav);
+})();
+(function () {
+  var nav = document.querySelector("nav.sidebar");
+  if (!nav || !document.querySelector(".content")) return;
+  var hs = Array.prototype.slice.call(document.querySelectorAll(".content h2, .content h3")).filter(function (h) {
+    return !h.closest("details:not([open])");          // a heading inside a folded section is not on screen
+  });
+  var as = Array.prototype.slice.call(nav.querySelectorAll("a[href^='#']"));
+  function mark() {
+    var current = null;
+    for (var i = 0; i < hs.length; i++) if (hs[i].getBoundingClientRect().top <= 96) current = hs[i];
+    for (var k = 0; k < as.length; k++) {
+      var on = !!current && as[k].getAttribute("href") === "#" + current.id;
+      as[k].classList.toggle("active", on);
+      if (on) as[k].setAttribute("aria-current", "location"); else as[k].removeAttribute("aria-current");
+    }
+  }
+  window.addEventListener("scroll", mark, { passive: true });
+  window.addEventListener("load", mark);
+  mark();
+})();</script>
+
+</body>
+</html>

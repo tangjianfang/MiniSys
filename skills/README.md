@@ -1,9 +1,15 @@
 # MiniSys skills
 
-## minisys-cleanup — 磁盘清理（AI 清理代理）
+## minisys-cleanup — 磁盘清理与软件盘点（AI 清理代理）
 
-驱动 MiniSys CLI（`scan/search/delete/status`）完成"扫描 → 评估 → 审核报表 →
-用户勾选 → 受控删除"的完整清理回路。含安全审计（AUDIT-*.md）与 5 个实测脚本：
+驱动 MiniSys CLI 完成两件事：
+
+- **清理**（`scan/search/delete/status`）："扫描 → 评估 → 审核报表 → 用户勾选 →
+  受控删除"的完整回路。
+- **软件盘点与换电脑核对**（v2.29，`inventory/compare`，只读）：本机已安装软件
+  清单与分类报表；换电脑时拿旧电脑的清单在新电脑上逐项核对缺失与版本差异。
+
+含安全审计（AUDIT-*.md）与 5 个实测脚本：
 deep_dir_audit / build_tree_audit / report_html / cache_sizes / safe_delete。
 
 **两个位置，一份源码**：
