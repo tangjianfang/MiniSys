@@ -3144,6 +3144,11 @@ void MainWindow::OnSoftwareDetail() {
     tc.pszMainInstruction = it->title.c_str();
     tc.pszContent = content.c_str();
     tc.pszExpandedInformation = facts.c_str();
+    // The facts are the point of this dialog: expanded from the start (a task
+    // dialog hides them behind a "show details" link otherwise), and the dialog
+    // grows to fit them instead of scrolling a fixed-height box. With no Cancel
+    // button, the title bar's X and Esc only work with the last flag.
+    tc.dwFlags = TDF_EXPANDED_BY_DEFAULT | TDF_SIZE_TO_CONTENT | TDF_ALLOW_DIALOG_CANCELLATION;
     // 关闭 is the default: Enter never starts an uninstall (same rule as
     // dialogs::ConfirmTask).
     TASKDIALOG_BUTTON buttons[] = {
@@ -3153,8 +3158,8 @@ void MainWindow::OnSoftwareDetail() {
     };
     tc.cButtons = ARRAYSIZE(buttons);
     tc.pButtons = buttons;
-    tc.dwCommonButtons = TDCBF_CANCEL_BUTTON;
-    tc.nDefaultButton = IDCANCEL;
+    tc.dwCommonButtons = TDCBF_CLOSE_BUTTON;
+    tc.nDefaultButton = IDCLOSE;
     int button = 0;
     TaskDialogIndirect(&tc, &button, nullptr, nullptr);
     if (button == IDM_SW_OPEN_DIR) {

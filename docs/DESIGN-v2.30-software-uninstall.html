@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta name="tech-doc-source" content="sha256-868a904ec9aaba51">
+<meta name="tech-doc-source" content="sha256-bf90a8618a9424e6">
 <title>RFC: v2.30 软件卸载与参考信息</title>
 <style>
 :root{color-scheme:light;--bg:#fff;--fg:#1f2328;--muted:#59636e;--line:#d8dee4;--soft:#f6f8fa;--link:#0969da;--code-fg:#0a6a7a;--mark:#ffec99;
@@ -184,7 +184,7 @@ footer{margin-top:48px;padding-top:12px;border-top:1px solid var(--line);color:v
 
 <blockquote>
 
-<p>实施说明：本文已按 v2.30 build 192（2026-12-20）实现，按最终实现回写。
+<p>实施说明：本文已按 v2.30 build 194（2026-12-20）实现，按最终实现回写。
 实施中由测试、真机实跑和隐藏桌面探测抓到的缺陷，记在「上线与测试」一节和 <code class="tk-file">docs/evolve-log.md</code> Round 8。</p>
 </blockquote>
 <h2 id="摘要">摘要<a class="anchor" href="#摘要" aria-label="链接到本节">#</a></h2>
@@ -576,7 +576,7 @@ v2.30 给这一页加上卸载：勾选后逐项调用软件自己的卸载程�
 </tr>
 <tr>
 <td>回车不会开始卸载</td>
-<td>两个对话框都没有默认按钮；详情对话框的默认按钮是「关闭」</td>
+<td>卸载对话框没有默认按钮；详情对话框的默认按钮是「关闭」</td>
 </tr>
 <tr>
 <td>缓存清单不能卸载</td>
@@ -807,7 +807,7 @@ v2.30 给这一页加上卸载：勾选后逐项调用软件自己的卸载程�
 </tr>
 </tbody>
 </table></div>
-<p>实际结果（v2.30 build 192）：测试从 236 个增加到 270 个，267 通过、3 跳过（原因同 v2.29）。
+<p>实际结果（v2.30 build 194）：测试从 236 个增加到 270 个，267 通过、3 跳过（原因同 v2.29）。
 设 <code>MINISYS_TESTS_REAL_SCAN=1</code> 时 268 通过、2 跳过。<code class="tk-flag">-selftest</code> 退出码 0。</p>
 <p><strong class="lead-in">隐藏桌面探测</strong>：用 <code>CreateDesktop</code> 建一个用户看不到的桌面，在上面启动 MiniSys，用窗口消息操作并用 <code>PrintWindow</code> 截图。
 屏幕上不出现任何窗口，也不抢焦点。脚本不进仓库。</p>
@@ -815,6 +815,7 @@ v2.30 给这一页加上卸载：勾选后逐项调用软件自己的卸载程�
 <li>第一步：打开确认对话框，核对布局和勾选情况后取消。</li>
 <li>第二步：登记一个一次性的自测样例，它自己的“卸载程序”就是删除这条登记。</li>
 <li>端到端走完确认、运行、汇总、自动重扫；自测样例随后消失，没有残留。</li>
+<li>另外：「软件详情」对话框默认展开全部信息，按内容自适应高度，标题栏的关闭按钮可用。</li>
 </ul>
 <p>写测试、真机实跑和隐藏桌面探测抓到并修掉的缺陷：</p>
 <p class="tab-no">表 17</p><div class="tbl" id="tab-17"><table>
@@ -875,6 +876,11 @@ v2.30 给这一页加上卸载：勾选后逐项调用软件自己的卸载程�
 <td>Inno Setup 卸载程序的退出码 2 被当成“已取消”</td>
 <td>官方文档没有这个说法</td>
 <td>核对官方文档</td>
+</tr>
+<tr>
+<td>「软件详情」的详细信息默认折叠</td>
+<td>打开后只看到分类和版本，卸载命令与运行参考要点一下才出现</td>
+<td>隐藏桌面探测</td>
 </tr>
 </tbody>
 </table></div>
@@ -1057,7 +1063,7 @@ v2.30 给这一页加上卸载：勾选后逐项调用软件自己的卸载程�
 <p><code class="tk-file">uninstall.method</code> 取 <code>msi</code>、<code>inno</code>、<code>quiet</code>、<code>vendor</code>、<code>store</code>、<code class="tk-lit">none</code>。
 报表数据里的 <code>uninstall</code> 是中文名称（如 <code>Windows Installer</code>），会话缓存每行多一个 <code>hints</code> 字符串。</p>
 </details>
-<footer>导出自 DESIGN-v2.30-software-uninstall.md · 2026-12-20 11:19 · tech-doc export_html (static, Mermaid 11, reader theme)</footer>
+<footer>导出自 DESIGN-v2.30-software-uninstall.md · 2026-12-20 11:34 · tech-doc export_html (static, Mermaid 11, reader theme)</footer>
 </div>
 </main>
 </div>
