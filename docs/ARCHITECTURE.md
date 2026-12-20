@@ -256,6 +256,7 @@ stateDiagram-v2
 | `detail` | 附加信息(路径、SHA-256 前缀、项数) |
 | `recommended` / `dangerous` | UI 预勾选 / 额外危险确认 |
 | `groupKey` | 去重分组键(`DUP-<hash前12>`) |
+| `hints` | 参考标签(v2.30;各标签以 ` · ` 连接,目前只有软件清单的行有值,可作筛选词) |
 
 ### OpRecord(操作记录,core/Operation.h)
 
@@ -352,3 +353,26 @@ history.tsv 列序:id, timestamp, type, status, sizeBytes, isReversible(0/1), so
 - **持久化多三个文件**:`%LOCALAPPDATA%\MiniSys\software-categories.json`(用户右键「归类为」的覆盖,
   键是 `matchKey`)、结果缓存 `cache\results-6.json`(按 `TabId` 数值命名)、镜像 `ai\results-software.jsonl`
   (只读清单,`delete` 不接受其中的路径)。
+
+## 16. v2.30 增量:软件卸载与参考信息
+
+设计和取舍见 `docs/DESIGN-v2.30-software-uninstall.md`;接口契约见 `docs/AI-INTERFACE.md` §6。本节只记它在本图里的位置。
+
+| 模块 | 负责 | 不负责 |
+|---|---|---|
+| `SoftwareUninstall`(core) | 解析登记的卸载命令(`ResolveExecutable`);建计划(`BuildPlan` / `MakeTarget`);判定(`Judge`);串行执行(`Run`),Job 对象跟踪卸载程序的进程树 | 删除文件、写注册表;决定该不该卸载(只给建议) |
+| `SoftwareSignals`(core) | 进程 / 服务 / 自启与条目的归属(最长的安装目录前缀胜出);已装天数;带时限的应用数据测量;`Finalize` 生成「参考」标签 | 采集本身(platform 层)、任何写操作 |
+| `SystemSignals`(platform) | 一次采集:进程(含包系列名与工作集)、服务与驱动、四个 `Run` / `RunOnce` 键 | 归属判断、缓存 |
+| `AppxPackages`(platform) | v2.30 多 `RemoveAppxPackage` / `IsAppxPackageInstalled`;进程存续期间保留一个多线程单元 | 其它形式的包管理 |
+| `UninstallDialog`(ui) | 确认 / 运行 / 结果三个阶段;默认勾选规则;200 毫秒定时读取 `RunState` | 执行本身(在 `SessionService` 的工作线程上) |
+| `SessionService`(core) | 第 8 种任务 `Uninstalling`:同一个工作线程,完成后投递 `WM_APP_UNINSTALL_DONE` | 并发执行(Windows Installer 不允许两个安装同时进行) |
+
+三点与上面各节的出入:
+
+- **「软件清单」页仍然没有删除路径,但有了卸载命令。** `SoftwarePresenter` 不继承 `ListTabPresenter`,
+  `delete` 与 `OnExecute` 的拒绝不变;卸载是独立的 `IDC_BTN_SW_UNINSTALL` / `IDM_SW_UNINSTALL`,只启动外部程序。
+- **`Plan` 必须由 `MakeTarget` 生成。** 默认构造的 `Plan` 看起来"推荐且可卸载":主窗口曾用它组装目标,
+  对话框里 164 项全部勾选(evolve-log Round 8 的 U5)。对话框自己也会按真实机器重建一遍计划。
+- **调用过部署接口(C++/WinRT)之后,进程里必须一直有多线程单元。** 每次调用所在的线程
+  `uninit_apartment` 会回收进程唯一的多线程单元,留在里面的线程池工作项随后在它自己的线程上
+  快速失败,且异常到不了向量化异常处理器;`EnsureApartmentKeeper` 用一个常驻线程保住它(R-206)。

@@ -108,6 +108,12 @@
 #define IDM_SW_CAT_CLEAR         3300   // 分类 ▾: 全部分类
 #define IDM_SW_CAT_CUSTOM        3301   // right-click: 自定义分类…
 #define IDM_SW_OPEN_DIR          3302   // right-click: 打开安装目录
+// v2.30: 卸载 from the 软件清单 page (docs/DESIGN-v2.30-software-uninstall.md)
+#define IDC_BTN_SW_UNINSTALL     2032
+#define IDM_SW_UNINSTALL         3303   // right-click: 卸载…
+#define IDM_SW_DETAIL            3304   // right-click / double-click: 软件详情…
+#define IDM_SW_SYS_SETTINGS      3305   // 软件详情 dialog button: 在系统设置中打开
+#define WM_APP_UNINSTALL_DONE    (WM_APP + 11)
 
 // v2.25: 扫描盘 popup menu — "默认" + one checkable entry per fixed drive
 // (IDM_DRIVE_FIRST + letter index, 'A' = 0).

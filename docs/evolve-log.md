@@ -257,3 +257,68 @@ esults-<tab>.jsonl
   `https://aka.ms/vc14/vc_redist.x64.exe`)。是否改为静态链接待用户决定。
 - 既有问题(非本轮引入):空闲自动扫描「文件夹分析」进行时关窗口,进程会停在
   `Shutdown()` 里等扫描结束,期间重新启动会撞上单实例锁。
+
+## Round 8 — 2026-12-20(v2.30):软件卸载 + 参考信息
+
+**触发**:用户"软件:可以增加执行卸载的功能吗?比如:将筛选之后的软件执行卸载。
+当然尽可能提供更多的有参考价值的信息"。
+
+### 交付
+
+- **设计与原型**:`docs/DESIGN-v2.30-software-uninstall.md`(RFC,官方依据见附录 A,
+  tech-doc 校检 0 错误 0 警告)及其 HTML;`docs/prototype/v2.30-software-uninstall.html`
+  可点击原型(确认对话框、运行 / 结果、软件详情)。
+- **立场**:MiniSys 不删文件、不改注册表。卸载只走三条官方通道——厂商登记的
+  `UninstallString`、`msiexec /x`、`PackageManager.RemovePackageAsync`;结果以登记信息
+  是否消失为准,退出码只用来解释原因。`delete` 对软件页仍然拒绝。
+- **core**:`SoftwareUninstall`(命令行解析 `ResolveExecutable`、建计划 `BuildPlan` /
+  `MakeTarget`、判定 `Judge`、串行执行 `Run`;Job 对象跟踪卸载程序的进程树,先挂起创建再入 job)、
+  `SoftwareSignals`(进程 / 服务 / 自启归属、已装天数、带时限的应用数据测量、`Finalize` 生成标签)。
+  `SoftwareInventory` 多读 `QuietUninstallString`、`NoRemove`、`WindowsInstaller`、包全名与系列名。
+- **platform**:`SystemSignals`(进程 + 包系列名 + 工作集、服务与驱动、四个 Run / RunOnce 键);
+  `AppxPackages` 多 `RemoveAppxPackage` / `IsAppxPackageInstalled`,以及进程存续期间保留的
+  多线程单元(`EnsureApartmentKeeper`)。
+- **界面**:「卸载…」按钮与右键项、「软件详情…」、列表第 8 列「参考」(可作筛选词)、
+  确认对话框 `UninstallDialog`(三个阶段:确认 / 运行 / 结果;默认勾选规则;静默可选;无默认按钮)。
+  `SessionService` 多一种任务 `Uninstalling`,完成后投递 `WM_APP_UNINSTALL_DONE`;关闭对话框后自动重扫。
+- **数据**:快照与报表每项多 `uninstall.method`、`hints[]`、`installedDays`(都是可选字段,
+  结构版本不变);会话缓存与 `results-software.jsonl` 每行多 `hints`。
+- **文档**:`docs/AI-INTERFACE.md` §6、`docs/ARCHITECTURE.md` §16、skill `minisys-cleanup` 已同步。
+
+### 发现并修复
+
+单元测试、真机实跑和隐藏桌面探测抓到的缺陷(都不在既有功能里,U8 除外):
+
+| # | 缺陷 | 后果 | 怎么发现的 |
+|---|---|---|---|
+| T8 | `ResolveExecutable` 对带引号的命令多取一个字符 | 带引号的卸载命令全被判成"卸载程序不存在" | 单元测试 |
+| T9 | 安装位置是盘符根时被当成所有路径的前缀 | 不相关的软件显示「运行中」 | 单元测试 |
+| T10 | 服务句柄用了 `CloseHandle`;`RegEnumValueW` 的长度单位用错 | 自启项一条都读不到 | 调试器 |
+| T11 | 服务枚举在 `ERROR_MORE_DATA` 后只处理了剩余一页 | 丢掉约 400 个服务 | 对照系统里的服务数量 |
+| T12 | 应用数据测量没有时限 | 冷缓存时整页扫描 12–26 秒 | 真机计时 |
+| T13 | 进程唯一的多线程单元被回收,部署接口留在里面的工作项快速失败 | 测试进程约 15% 的概率崩溃,调试器下不复现 | 反复重跑 + 最小化实验 |
+| U5 | 主窗口用默认构造的 `Plan` 组装卸载目标 | 对话框里 164 项全部勾选,"建议保留""不可卸载"失效 | 隐藏桌面探测 |
+| U6 | 对话框按窗口高度而不是客户区高度算尺寸 | 底部按钮被裁掉 | 隐藏桌面探测(截图) |
+| U7 | 详情框是固定高度的静态文本 | 长命令折行后压住下一行 | 隐藏桌面探测(截图) |
+| U8 | 扫描进行中修改筛选词被防抖定时器丢掉(v2.29 起的既有行为) | 筛选框已清空,列表仍按旧词筛选 | 隐藏桌面探测 |
+| U9 | Inno Setup 卸载程序的退出码 2 被当成"已取消" | 官方文档只说非零即没跑完,这个分类没有依据 | 核对官方文档 |
+
+### 验证
+
+- 构建 Release x64 通过(v2.30 build 192),零警告。
+- 测试 236 → 270:**267 通过 + 3 跳过**;开 `MINISYS_TESTS_REAL_SCAN=1` 后 **268 通过 + 2 跳过**。
+  新增 2 个测试文件(`SoftwareUninstallTests` 20 项、`SoftwareSignalsTests` 7 项),扩展 `SoftwarePresenterTests`。
+- `tools/smoke.ps1`(selftest 7 页 × 默认 / 最小窗口)PASS,退出码 0。
+- 被动截图:软件清单页的「参考」列与「卸载…」按钮。
+- **隐藏桌面探测**(`CreateDesktop` + 窗口消息 + `PrintWindow`;用户屏幕上不出现任何窗口、不抢焦点):
+  确认对话框的布局与勾选情况(164 项里 107 项勾选、52 项建议保留、5 项不可卸载);
+  再登记一个一次性自测样例(它的"卸载程序"是 `reg delete` 删掉自己这条登记),端到端走完
+  确认 → 运行 → 「✓ 已卸载(登记信息已消失)」→ 自动重扫,样例随之消失。没有碰任何真实软件。
+
+### 已知未做
+
+- 厂商卸载程序、Windows Installer、商店应用这三类**真实**卸载没有在真机上执行过(不能拿用户的软件做试验);
+  它们的启动、等待、判定只有无头逻辑测试,加上一次 `reg.exe` 的端到端。
+- 提权路径(管理员确认)没有实测;用户拒绝只覆盖了无头测试。
+- 分类下拉、右键菜单、文件保存对话框、「软件详情」对话框仍只做了代码审查(会在桌面上弹出)。
+- 命令行没有 `uninstall` 子命令(有意:命令行无法逐项确认)。

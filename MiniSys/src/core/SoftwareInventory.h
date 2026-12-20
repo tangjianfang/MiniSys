@@ -29,6 +29,40 @@ class Json;
 enum class SoftwareSource { Arp64 = 0, Arp32 = 1, ArpUser = 2, Appx = 3 };
 enum class SizeSource { Unknown = 0, Estimated = 1, Measured = 2 };
 
+// v2.30 (docs/DESIGN-v2.30-software-uninstall.md): how an entry can be
+// uninstalled — decided by SoftwareUninstall::BuildPlan, stored here so every
+// serializer and the report read it without touching the disk again.
+enum class UninstallMethod { None = 0, Msi, InnoSetup, Quiet, Vendor, Store };
+
+// v2.30: what the entry's Uninstall registry key says about removing it. Read
+// by the scan; never written back.
+struct UninstallInfo {
+    std::wstring keyPath;          // HKLM\SOFTWARE\…\Uninstall\{ProductCode}; "" for a package-only entry
+    std::wstring uninstallString;  // the registered UninstallString, verbatim
+    std::wstring quietString;      // QuietUninstallString the vendor registered ("" = none)
+    std::wstring productCode;      // MSI product code — the subkey name "{…}"
+    std::wstring packageFullName;  // MSIX: what PackageManager.RemovePackageAsync takes
+    std::wstring packageFamilyName;
+    std::wstring helpLink;         // HelpLink
+    bool windowsInstaller = false; // WindowsInstaller=1
+    bool innoSetup = false;        // subkey name ends in "_is1" — Inno Setup's AppId suffix
+    bool noRemove = false;         // NoRemove=1 (ARPNOREMOVE): Windows offers no Remove either
+    bool userScope = false;        // registered under HKCU only (a per-user install)
+};
+
+// v2.30: the machine as it was while the scan ran. Volatile, so it stays out
+// of the migration snapshot — only the hint tags derived from it travel.
+struct RuntimeSignals {
+    std::vector<std::wstring> processes;       // running image names under the install location
+    unsigned long long processMemoryBytes = 0; // their working set, 0 when unreadable
+    std::vector<std::wstring> services;        // services / drivers whose binary lives under the install location
+    bool hasDriver = false;
+    std::vector<std::wstring> autostart;       // Run / RunOnce value names pointing into the install location
+    std::wstring appDataPath;                  // MSIX: %LOCALAPPDATA%\Packages\<family name>
+    unsigned long long appDataBytes = 0;
+    bool appDataKnown = false;
+};
+
 struct SoftwareEntry {
     std::wstring matchKey;       // cross-machine identity: NormalizeMatchKey(name)
     std::wstring alias;          // second identity for compare: lowercased package identity name
@@ -47,6 +81,12 @@ struct SoftwareEntry {
     bool isUpdate = false;       // ReleaseType Update/Hotfix or child of another product
     bool isHidden = false;       // component; only present with Config::includeHidden
     bool categoryFromUser = false;
+    // v2.30
+    int installedDays = -1;      // InstallDate → the day of the scan; -1 unknown
+    UninstallMethod uninstallMethod = UninstallMethod::None;
+    UninstallInfo uninstall;
+    RuntimeSignals signals;
+    std::vector<std::wstring> hints;   // 参考 tags (SoftwareUninstall::HintTags), most important first
 };
 
 struct DriveInfo {
@@ -94,6 +134,7 @@ struct InventorySnapshot {
 struct InventoryConfig {
     bool includeHidden = false;   // SystemComponent entries, packages without an app entry
     bool includeAppx = true;      // enumerate MSIX packages (~1 s)
+    bool collectRuntime = true;   // v2.30: processes, services, autostart, app data → hint tags
     std::wstring toolVersion;
 };
 

@@ -118,6 +118,9 @@
     <ClCompile Include="src\core\SoftwareInventory.cpp" />
     <ClCompile Include="src\core\SoftwareScanner.cpp" />
     <ClCompile Include="src\core\SoftwareCompare.cpp" />
+    <ClCompile Include="src\core\SoftwareSignals.cpp" />
+    <ClCompile Include="src\core\SoftwareUninstall.cpp" />
+    <ClCompile Include="src\platform\SystemSignals.cpp" />
     <ClCompile Include="src\core\ReportHtml.cpp" />
     <ClCompile Include="src\core\FolderTreeScanner.cpp" />
     <ClCompile Include="src\core\DeleteOp.cpp" />
@@ -156,6 +159,7 @@
     <ClCompile Include="src\ui\Controls.cpp" />
     <ClCompile Include="src\ui\SettingsDialog.cpp" />
     <ClCompile Include="src\ui\SoftwarePresenter.cpp" />
+    <ClCompile Include="src\ui\UninstallDialog.cpp" />
     <ClCompile Include="src\ui\Dashboard.cpp" />
     <ClCompile Include="src\ui\PromptDialog.cpp" />
   </ItemGroup>
@@ -178,13 +182,17 @@
     <ClInclude Include="src\core\DevBuildCache.h" />
     <ClInclude Include="src\ui\Dialogs.h" />
     <ClInclude Include="src\ui\SettingsDialog.h" />
+    <ClInclude Include="src\ui\UninstallDialog.h" />
     <ClInclude Include="src\core\LargeFileScanner.h" />
     <ClInclude Include="src\core\AppScanner.h" />
     <ClInclude Include="src\core\SoftwareInventory.h" />
     <ClInclude Include="src\core\SoftwareScanner.h" />
     <ClInclude Include="src\core\SoftwareCompare.h" />
+    <ClInclude Include="src\core\SoftwareSignals.h" />
+    <ClInclude Include="src\core\SoftwareUninstall.h" />
     <ClInclude Include="src\core\ReportHtml.h" />
     <ClInclude Include="src\platform\AppxPackages.h" />
+    <ClInclude Include="src\platform\SystemSignals.h" />
     <ClInclude Include="src\platform\Registry.h" />
     <None Include="src\core\report_template.inc" />
     <None Include="src\core\report_compare.inc" />

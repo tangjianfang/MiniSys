@@ -87,6 +87,13 @@ std::vector<ScanItem> SoftwareScanner::ToItems(const std::vector<SoftwareEntry>&
         if (e.isInbox) it.detail += L"\n系统自带";
         if (e.isUpdate) it.detail += L"\n更新补丁";
         if (e.isHidden) it.detail += L"\n隐藏组件";
+        // v2.30: the 参考 column, the JSONL mirror and the search box all read
+        // this one string ("Windows Installer · 可静默 · 运行中 2").
+        for (size_t k = 0; k < e.hints.size(); ++k) {
+            if (k) it.hints += L" · ";
+            it.hints += e.hints[k];
+        }
+        if (!it.hints.empty()) it.detail += L"\n参考: " + it.hints;
         // Display-only by construction: the exec button never counts these and
         // OnExecute refuses them outright.
         it.recommended = false;
@@ -100,6 +107,16 @@ std::vector<ScanItem> SoftwareScanner::ToItems(const std::vector<SoftwareEntry>&
 InventorySnapshot SoftwareScanner::LastSnapshot() {
     std::lock_guard<std::mutex> g(lastMu_);
     return last_;
+}
+
+bool SoftwareScanner::FindEntry(const ScanItem& item, SoftwareEntry& out) {
+    std::lock_guard<std::mutex> g(lastMu_);
+    for (const auto& e : last_.entries) {
+        if (e.matchKey != item.uid || e.version != item.version) continue;
+        out = e;
+        return true;
+    }
+    return false;
 }
 
 } // namespace minisys

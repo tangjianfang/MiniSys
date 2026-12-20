@@ -33,7 +33,8 @@ public:
 
     enum class TaskKind { None = 0, Scanning = 1, Executing = 2, Searching = 3,
                           Verifying = 4, Previewing = 5, FolderExpand = 6,
-                          Exporting = 7 };   // v2.29: 软件清单 export / compare
+                          Exporting = 7,   // v2.29: 软件清单 export / compare
+                          Uninstalling = 8 };   // v2.30: the 软件清单 uninstall run
 
     bool IsBusy() const { return taskKind_.load() != 0; }
     bool IsScanning() const { return taskKind_.load() == static_cast<int>(TaskKind::Scanning); }
@@ -50,6 +51,9 @@ public:
     // v2.29: a 软件清单 export / migration compare is running (a live scan
     // takes seconds) — not cancellable, but browsing stays free.
     bool IsExporting() const { return taskKind_.load() == static_cast<int>(TaskKind::Exporting); }
+    // v2.30: an uninstall run is in progress; its modal dialog owns the
+    // outcome, so no scan may start until it is over.
+    bool IsUninstalling() const { return taskKind_.load() == static_cast<int>(TaskKind::Uninstalling); }
     void CancelScan() { cancelScan_.store(true); }
 
     // v2.24 (r7 X-5): the tab a finished scan was STARTED for —
@@ -111,6 +115,11 @@ public:
     // inside it posts WM_APP_EXPORT_DONE so the UI never stays locked.
     // Returns false when another task is running.
     bool RunExportAsync(std::function<void()> body);
+
+    // v2.30: run `body` on the single worker as an Uninstalling task. Same
+    // contract as RunExportAsync (the body reports its own progress; the
+    // completion message is WM_APP_UNINSTALL_DONE).
+    bool RunUninstallAsync(std::function<void()> body);
 
     // ---- execution -------------------------------------------------------
     struct ExecuteReport {

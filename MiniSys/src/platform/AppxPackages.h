@@ -13,6 +13,8 @@ namespace minisys {
 struct AppxPackageInfo {
     std::wstring identityName;     // "Microsoft.WindowsTerminal"
     std::wstring familyName;       // "Microsoft.WindowsTerminal_8wekyb3d8bbwe"
+    std::wstring fullName;         // "…_1.22.11141.0_x64__8wekyb3d8bbwe" — what RemovePackageAsync takes
+    std::wstring installedDate;    // Package.InstalledDate as "yyyy-MM-dd" ("" when unavailable)
     std::wstring displayName;      // Start-menu name; "" when there is no app entry
     std::wstring version;          // "1.22.11141.0"
     std::wstring publisher;        // full signing certificate subject ("CN=..., O=...")
@@ -31,5 +33,13 @@ struct AppxPackageInfo {
 // the SessionService worker are both STA). Returns false and fills errorOut
 // when the PackageManager cannot be activated (e.g. Windows Sandbox).
 bool EnumerateAppxPackages(std::vector<AppxPackageInfo>& out, std::wstring& errorOut);
+
+// v2.30: PackageManager.RemovePackageAsync(fullName, RemovalOptions::None) —
+// for the current user, from a medium-IL process (no administrator). The call
+// cannot be canceled and shuts the package's apps down itself; app data goes
+// with the package (PreserveApplicationData is only valid for DevelopmentMode
+// packages). `installed` tells whether the package is still registered.
+bool RemoveAppxPackage(const std::wstring& fullName, std::wstring& errorOut);
+bool IsAppxPackageInstalled(const std::wstring& fullName);
 
 } // namespace minisys

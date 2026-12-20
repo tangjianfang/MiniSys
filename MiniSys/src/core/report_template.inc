@@ -81,6 +81,8 @@ table.grid{border-collapse:collapse;width:100%;background:#fff}
 .note{color:var(--muted);font-size:12px}
 .note.warn{color:var(--ver)}
 .mono{font-family:Consolas,"Courier New",monospace;font-size:12px}
+.hints{min-width:180px;max-width:280px;white-space:normal}
+.tag{display:inline-block;margin:0 4px 2px 0;padding:0 5px;border-radius:8px;background:#eef0f3;color:#333;font-size:11px;line-height:16px}
 a{color:#0645ad;text-decoration:none}
 a:hover{text-decoration:underline}
 .empty{color:var(--muted);padding:18px;text-align:center;background:#fff;border:1px dashed var(--line);border-radius:6px}

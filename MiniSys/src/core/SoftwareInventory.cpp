@@ -1,5 +1,7 @@
 #include "core/SoftwareInventory.h"
 
+#include "core/SoftwareSignals.h"
+#include "core/SoftwareUninstall.h"
 #include "platform/AppxPackages.h"
 #include "platform/Junction.h"
 #include "platform/Registry.h"
@@ -1279,6 +1281,22 @@ void EnumerateUninstall(const HiveSpec& spec, bool includeHidden, std::vector<Ra
         const bool systemComponent = RegReadDword(k, L"SystemComponent") == 1;
         const std::wstring releaseType = RegReadString(k, L"ReleaseType");
         const std::wstring parent = RegReadString(k, L"ParentKeyName");
+        // v2.30: how the entry can be uninstalled (docs/DESIGN-v2.30).
+        e.uninstall.keyPath = std::wstring(spec.source == SoftwareSource::ArpUser ? L"HKCU\\" : L"HKLM\\") +
+                              spec.sub + L"\\" + name;
+        e.uninstall.uninstallString = TrimWs(RegReadString(k, L"UninstallString"));
+        e.uninstall.quietString = TrimWs(RegReadString(k, L"QuietUninstallString"));
+        e.uninstall.helpLink = TrimWs(RegReadString(k, L"HelpLink"));
+        e.uninstall.windowsInstaller = RegReadDword(k, L"WindowsInstaller") == 1;
+        e.uninstall.noRemove = RegReadDword(k, L"NoRemove") == 1;
+        e.uninstall.userScope = spec.source == SoftwareSource::ArpUser;
+        // Inno Setup names its key "<AppId>_is1" and records its version
+        // under a value of its own.
+        e.uninstall.innoSetup = (nameLen > 4 && wcscmp(name + nameLen - 4, L"_is1") == 0) ||
+                                !RegReadString(k, L"Inno Setup: Setup Version").empty();
+        if (e.uninstall.windowsInstaller && name[0] == L'{' && nameLen > 2 && name[nameLen - 1] == L'}') {
+            e.uninstall.productCode = name;
+        }
         RegCloseKey(k);
 
         if (e.name.empty()) continue;
@@ -1311,6 +1329,22 @@ void MergeInto(SoftwareEntry& m, SoftwareEntry& e) {
     for (SoftwareSource s : e.sources) {
         if (!HasSource(m, s)) m.sources.push_back(s);
     }
+    // v2.30: the first registration's command stands; a package fills in what
+    // a registry mirror does not have. "Per-user" has to hold for every
+    // registration — a second one under HKLM makes the product machine-wide.
+    UninstallInfo& mu = m.uninstall;
+    const UninstallInfo& eu = e.uninstall;
+    if (mu.uninstallString.empty()) mu.uninstallString = eu.uninstallString;
+    if (mu.quietString.empty()) mu.quietString = eu.quietString;
+    if (mu.keyPath.empty()) mu.keyPath = eu.keyPath;
+    if (mu.helpLink.empty()) mu.helpLink = eu.helpLink;
+    if (mu.productCode.empty()) mu.productCode = eu.productCode;
+    if (mu.packageFullName.empty()) mu.packageFullName = eu.packageFullName;
+    if (mu.packageFamilyName.empty()) mu.packageFamilyName = eu.packageFamilyName;
+    mu.windowsInstaller = mu.windowsInstaller || eu.windowsInstaller;
+    mu.innoSetup = mu.innoSetup || eu.innoSetup;
+    mu.noRemove = mu.noRemove || eu.noRemove;
+    mu.userScope = mu.userScope && eu.userScope;
 }
 
 size_t CategoryRank(const std::wstring& id) {
@@ -1355,6 +1389,10 @@ InventorySnapshot Scan(const InventoryConfig& cfg, const std::atomic<bool>& canc
                 e.publisher = CertificateOrganization(p.publisher);
                 e.installLocation = p.installLocation;
                 e.alias = ToLower(p.identityName);
+                // v2.30: what RemovePackageAsync needs, and the install day.
+                e.uninstall.packageFullName = p.fullName;
+                e.uninstall.packageFamilyName = p.familyName;
+                e.installDate = p.installedDate;
                 e.isInbox = IsInboxPackage(p.identityName) || p.signatureKind == 4;
                 e.sources.push_back(SoftwareSource::Appx);
                 if (e.isHidden && !cfg.includeHidden) continue;
@@ -1435,6 +1473,31 @@ InventorySnapshot Scan(const InventoryConfig& cfg, const std::atomic<bool>& canc
         }
         if (progress && i % 8 == 0) progress(i, total, e.name);
     }
+
+    // v2.30: the 参考 information — what is running, registered as a service,
+    // set to autostart, how much app data a package owns — then the hint tags
+    // derived from all of it (plus the uninstall command found above).
+    if (cfg.collectRuntime && !cancel.load()) {
+        if (progress) progress(0, 0, L"读取进程、服务与自启动项…");
+        const ULONGLONG t0 = GetTickCount64();
+        const SystemSnapshot sys = CollectSystemSnapshot();
+        const ULONGLONG t1 = GetTickCount64();
+        SoftwareSignals::Attach(entries, sys);
+        if (progress) progress(0, 0, L"测量应用数据…");
+        const ULONGLONG t2 = GetTickCount64();
+        SoftwareSignals::MeasureAppData(entries, [progress](unsigned long long, unsigned long long,
+                                                           const std::wstring& msg) {
+            if (progress) progress(0, 0, msg);
+        });
+        // How long the 参考 information cost (about half a second warm).
+        MS_LOG_INFO(L"软件清单参考信息: 进程 %lu、服务/驱动 %lu；采集 %llu ms，匹配 %llu ms，应用数据 %llu ms",
+                    static_cast<unsigned long>(sys.processes.size()),
+                    static_cast<unsigned long>(sys.services.size()),
+                    static_cast<unsigned long long>(t1 - t0),
+                    static_cast<unsigned long long>(t2 - t1),
+                    static_cast<unsigned long long>(GetTickCount64() - t2));
+    }
+    SoftwareSignals::Finalize(entries);
 
     // Category order, then name.
     std::stable_sort(entries.begin(), entries.end(), [](const SoftwareEntry& a, const SoftwareEntry& b) {
@@ -1661,6 +1724,16 @@ Json SnapshotToJson(const InventorySnapshot& s) {
         x.Set(L"isUpdate", Json(e.isUpdate));
         x.Set(L"isHidden", Json(e.isHidden));
         x.Set(L"urlInfo", Json(e.urlInfo));
+        // v2.30: how it can be uninstalled, and the hint tags of the day. The
+        // commands and the runtime signals stay on this machine; compare
+        // never reads these.
+        Json un = Json::Object();
+        un.Set(L"method", Json(SoftwareUninstall::MethodKey(e.uninstallMethod)));
+        x.Set(L"uninstall", std::move(un));
+        Json hints = Json::Array();
+        for (const auto& h : e.hints) hints.Push(Json(h));
+        x.Set(L"hints", std::move(hints));
+        x.Set(L"installedDays", Json(static_cast<double>(e.installedDays)));
         entries.Push(std::move(x));
     }
     j.Set(L"entries", std::move(entries));
@@ -1724,6 +1797,15 @@ bool SnapshotFromJson(const Json& j, InventorySnapshot& out, std::wstring& error
         }
         if (e.name.empty() && e.matchKey.empty()) continue;   // a row with no identity is unusable
         if (e.matchKey.empty()) e.matchKey = NormalizeMatchKey(e.name);
+        // v2.30: an older file has neither; both are display-only.
+        const Json& hints = x.Get(L"hints");
+        if (hints.IsArray()) {
+            for (const auto& h : hints.Items()) {
+                if (h.IsString() && !h.AsString().empty()) e.hints.push_back(h.AsString());
+            }
+        }
+        e.installedDays = x.Get(L"installedDays").IsNumber()
+                              ? static_cast<int>(x.Get(L"installedDays").AsNumber()) : -1;
         out.entries.push_back(std::move(e));
     }
     out.totalBytes = 0;
@@ -1854,6 +1936,14 @@ Json InventoryPageJson(const InventorySnapshot& s) {
         x.Set(L"isJunction", Json(!e.reparseTarget.empty()));
         x.Set(L"reparseTarget", Json(e.reparseTarget));
         x.Set(L"url", Json(e.urlInfo));
+        // v2.30: how it can be uninstalled and the 参考 tags (the report's
+        // 卸载方式 / 参考 columns; the search box matches on the tags too).
+        x.Set(L"uninstall", Json(SoftwareUninstall::MethodLabel(e.uninstallMethod)));
+        Json hints = Json::Array();
+        for (const auto& h : e.hints) hints.Push(Json(h));
+        x.Set(L"hints", std::move(hints));
+        x.Set(L"installedDays", Json(static_cast<double>(e.installedDays)));
+        x.Set(L"helpLink", Json(e.uninstall.helpLink));
         entries.Push(std::move(x));
     }
     j.Set(L"entries", std::move(entries));

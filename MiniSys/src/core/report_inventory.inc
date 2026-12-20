@@ -7,6 +7,8 @@ var INV_COLS = [
   { key: 'sizeBytes', label: '大小', num: true },
   { key: 'installDate', label: '安装日期' },
   { key: 'source', label: '来源' },
+  { key: 'uninstall', label: '卸载方式' },
+  { key: 'hints', label: '参考' },
   { key: 'location', label: '安装位置' }
 ];
 function invSortValue(e, key) {
@@ -15,12 +17,15 @@ function invSortValue(e, key) {
   if (key === 'categoryLabel') v = e.categoryLabel || '';
   return (typeof v === 'number') ? v : String(v === undefined || v === null ? '' : v).toLowerCase();
 }
+function hintText(e) { return (e.hints || []).join(' '); }
 function visibleInventoryRows() {
   var out = [], q = state.query, cat = state.category, i, e;
   for (i = 0; i < DATA.entries.length; i++) {
     e = DATA.entries[i];
     if (cat && e.category !== cat) continue;
-    if (q && (e.name + ' ' + (e.publisher || '') + ' ' + (e.location || '')).toLowerCase().indexOf(q) < 0) continue;
+    // The search also matches the 分类 label and the 参考 tags (v2.30).
+    if (q && (e.name + ' ' + (e.publisher || '') + ' ' + (e.version || '') + ' ' + (e.location || '') +
+              ' ' + (e.categoryLabel || '') + ' ' + hintText(e)).toLowerCase().indexOf(q) < 0) continue;
     out.push(e);
   }
   out.sort(function (a, b) {
@@ -65,6 +70,15 @@ function renderInventoryTable() {
     tr.appendChild(el('td', 'num', sizeText(e.sizeBytes, e.sizeSource)));
     tr.appendChild(el('td', 'nowrap', e.installDate || ''));
     tr.appendChild(el('td', null, sourceText(e.sources)));
+    // v2.30: how it can be uninstalled, and the reference tags of the scan day.
+    tr.appendChild(el('td', 'nowrap', e.uninstall || '—'));
+    td = el('td', 'hints');
+    if (e.hints && e.hints.length) {
+      for (i = 0; i < e.hints.length; i++) td.appendChild(el('span', 'tag', e.hints[i]));
+    } else {
+      td.textContent = '—';
+    }
+    tr.appendChild(td);
     tr.appendChild(el('td', 'path', e.location || ''));
     tbody.appendChild(tr);
   }

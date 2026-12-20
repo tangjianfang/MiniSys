@@ -2,12 +2,16 @@
 
 ## minisys-cleanup — 磁盘清理与软件盘点（AI 清理代理）
 
-驱动 MiniSys CLI 完成两件事：
+驱动 MiniSys CLI 完成三件事：
 
 - **清理**（`scan/search/delete/status`）："扫描 → 评估 → 审核报表 → 用户勾选 →
   受控删除"的完整回路。
 - **软件盘点与换电脑核对**（v2.29，`inventory/compare`，只读）：本机已安装软件
   清单与分类报表；换电脑时拿旧电脑的清单在新电脑上逐项核对缺失与版本差异。
+- **卸载建议**（v2.30，只读）：清单每一项带卸载方式与参考信息（`uninstall.method`、
+  `hints`、`installedDays`：能否静默、是否建议保留、是否在运行、有无服务/驱动/自启）。
+  AI 据此给建议、指出风险；卸载本身在 MiniSys 界面「软件清单」页逐项确认，
+  **CLI 没有 `uninstall`，`delete` 也不接受软件清单**。
 
 含安全审计（AUDIT-*.md）与 5 个实测脚本：
 deep_dir_audit / build_tree_audit / report_html / cache_sizes / safe_delete。

@@ -13,6 +13,7 @@
 #include "core/SoftwareCompare.h"
 #include "core/SoftwareInventory.h"
 #include "core/SoftwareScanner.h"
+#include "core/SoftwareUninstall.h"
 #include "core/VolumeIndex.h"
 #include "ui/CommandPalette.h"
 #include "ui/Controls.h"
@@ -23,6 +24,7 @@
 #include "ui/PromptDialog.h"
 #include "ui/SettingsDialog.h"
 #include "ui/SoftwarePresenter.h"
+#include "ui/UninstallDialog.h"
 #include "ui/UiAudit.h"
 
 #include "platform/Privilege.h"
@@ -888,6 +890,10 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 case IDM_SW_OPEN_DIR:        OnSoftwareOpenDir(); break;
                 case IDM_SW_CAT_CUSTOM:      OnSoftwareCustomCategory(); break;
                 case IDM_SW_CAT_CLEAR:       OnSoftwarePickCategory(-1, false); break;
+                // v2.30: 卸载 / 软件详情
+                case IDC_BTN_SW_UNINSTALL:   OnSoftwareUninstall(); break;
+                case IDM_SW_UNINSTALL:       OnSoftwareUninstall(); break;
+                case IDM_SW_DETAIL:          OnSoftwareDetail(); break;
                 default:
                     // IDM_SW_CAT_FIRST + i: a category from the picker or the
                     // 归类为 submenu. Which menu it was is remembered.
@@ -1031,6 +1037,12 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             OnExportDone();
             UpdateStatusBar();
             return 0;
+        case WM_APP_UNINSTALL_DONE:
+            // v2.30: the uninstall run is over (its dialog showed the outcome).
+            if (wp != SessionService::Instance().CurrentTaskGen()) return 0;
+            OnUninstallDone();
+            UpdateStatusBar();
+            return 0;
         case WM_TIMER:
             // v2.3: search debounce elapsed — apply the query.
             if (wp == TIMER_SEARCH_DEBOUNCE) {
@@ -1044,6 +1056,12 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                     } else {
                         RunSearch();
                     }
+                } else if (CurrentTab() == TabId::Software) {
+                    // v2.30: the page's filter is a view over a finished scan.
+                    // Dropping the edit here left the box empty and the list
+                    // still filtered once the task (e.g. the rescan after an
+                    // uninstall) ended — apply it then instead.
+                    SetTimer(hwnd_, TIMER_SEARCH_DEBOUNCE, 200, nullptr);
                 }
             } else if (wp == TIMER_SEARCH_RETRY) {
                 // A previous search was still draining — try again.
@@ -1322,7 +1340,7 @@ void MainWindow::OnQuickFilterMenu() {
 void MainWindow::OnVerifyList(bool manual) {
     if (taskMode_ != TaskMode::None) return;
     auto t = CurrentTab();
-    // v2.29: 软件清单 rows are registry entries, not files — nothing to verify.
+    // v2.29: 软件清单 rows are registry entries, not files — nothing to verify. (v2.30: uninstall runs the vendor's own uninstaller instead.)
     if (t == TabId::History || t == TabId::FolderTree || t == TabId::Software) {
         if (manual) ShowHint(L"ℹ 本页无需校验。");
         return;
@@ -1650,7 +1668,7 @@ void MainWindow::OnTabChanged() {
 
     // v2.29: 软件清单 controls
     for (HWND h : { h_.swExportJson, h_.swExportHtml, h_.swCompare, h_.swCategory,
-                    h_.dash }) {
+                    h_.swUninstall, h_.dash }) {
         ShowWindow(h, isSoftware ? SW_SHOW : SW_HIDE);
     }
 
@@ -1736,9 +1754,9 @@ void MainWindow::OnTabChanged() {
             // v2.29. Three lines: with the summary and the 上次扫描 line the
             // info card stays under its 6-line cap.
             tabInfoText_ =
-                L"读取本机已安装软件（注册表卸载项 + 商店应用），按分类展示并可导出报表。本页只读——不能卸载，也不会删除任何东西。\n"
-                L"· 上方看板：点分类条或「未分类」只看该类；筛选框按名称 / 发布者 / 版本即时过滤；右键某一行可「归类为」。\n"
-                L"· 换新电脑：先「导出清单 JSON」带走；在新机上点「迁移对比…」选中它，逐项核对缺失与版本差异。";
+                L"读取本机已安装软件（注册表卸载项 + 商店应用），按分类展示、导出报表，并调用各软件自己的卸载程序来卸载。\n"
+                L"· 「参考」列：卸载方式、是否在运行、开机自启、已装天数；筛选框可直接输入这些词（如「运行中」）。双击一行看详情。\n"
+                L"· 「卸载…」：有选中行时只卸载选中行，否则卸载筛选出的全部；逐项确认后才执行。换新电脑用「导出清单 JSON」+「迁移对比…」。";
             break;
         default: tabInfoText_.clear(); break;
     }
@@ -2082,7 +2100,8 @@ void MainWindow::SetTaskBusy(TaskMode mode) {
     for (HWND h : { h_.exec, h_.undo, h_.emptyQ, h_.open,
                     h_.targetBtn, h_.advancedChk, h_.btnDrives,
                     h_.editSearch, h_.chkMatchPath, h_.btnQuickFilter,
-                    h_.swExportJson, h_.swExportHtml, h_.swCompare, h_.swCategory }) {
+                    h_.swExportJson, h_.swExportHtml, h_.swCompare, h_.swCategory,
+                    h_.swUninstall }) {
         if (h) EnableWindow(h, scanning ? FALSE : (busy ? FALSE : TRUE));
     }
     EnableWindow(h_.tab, busy && !scanning ? FALSE : TRUE);
@@ -2103,6 +2122,8 @@ void MainWindow::SetTaskBusy(TaskMode mode) {
             title = L"⚙ 执行中 — " + title;
         } else if (mode == TaskMode::Exporting) {
             title = L"⟳ 生成报表中 — " + title;
+        } else if (mode == TaskMode::Uninstalling) {
+            title = L"⚙ 卸载软件中 — " + title;
         }
         SetWindowTextW(hwnd_, title.c_str());
     }
@@ -2203,7 +2224,7 @@ void MainWindow::ShowHint(const std::wstring& text) {
 void MainWindow::OnExecute() {
     auto t = CurrentTab();
     if (t == TabId::History) return;
-    // v2.29: 软件清单 is a read-only inventory — there is nothing to execute.
+    // v2.29: 软件清单 is a read-only inventory — there is nothing to execute. (v2.30: the page's one action, uninstall, is its own command.)
     // (Its presenter is no ListTabPresenter either, so the cast below fails.)
     if (t == TabId::Software) return;
     auto* lp = dynamic_cast<ListTabPresenter*>(ActivePresenter());
@@ -3055,6 +3076,97 @@ void MainWindow::OnSoftwareOpenDir() {
     ShellExecuteW(hwnd_, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+void MainWindow::OnSoftwareUninstall() {
+    auto* sp = Software();
+    if (!sp) return;
+    // A list restored from an earlier session has no commands behind it.
+    if (SoftwareScanner::LastSnapshot().entries.empty()) {
+        ShowHint(L"ℹ 这份清单是上次会话留下的缓存。请先点「扫描」，再卸载。");
+        return;
+    }
+    // Selected rows when there are any, otherwise everything the filter shows.
+    std::vector<const ScanItem*> picked;
+    for (int i = ListView_GetNextItem(h_.list, -1, LVNI_SELECTED); i >= 0;
+         i = ListView_GetNextItem(h_.list, i, LVNI_SELECTED)) {
+        if (const ScanItem* it = sp->ItemAtRow(i)) picked.push_back(it);
+    }
+    if (picked.empty()) {
+        for (const auto& it : sp->Snapshot()) picked.push_back(&it);
+    }
+    std::vector<SoftwareUninstall::Target> targets;
+    for (const ScanItem* it : picked) {
+        SoftwareEntry e;
+        if (!SoftwareScanner::FindEntry(*it, e)) continue;
+        targets.push_back(SoftwareUninstall::MakeTarget(e));
+    }
+    if (targets.empty()) {
+        ShowHint(L"ℹ 列表里没有软件。先点「扫描」读取本机已安装的软件。");
+        return;
+    }
+    auto& svc = SessionService::Instance();
+    const uninstall_dlg::Result result = uninstall_dlg::Show(
+        hwnd_, hInst_, std::move(targets),
+        [this, &svc](const uninstall_dlg::Request& req,
+                     std::shared_ptr<SoftwareUninstall::RunState> run) {
+            SetTaskBusy(TaskMode::Uninstalling);
+            UpdateStatusBar();
+            const HWND hwnd = hwnd_;
+            const bool started = svc.RunUninstallAsync([req, run, hwnd] {
+                SoftwareUninstall::Run(req.targets, *run, SoftwareUninstall::MakePlatform(hwnd));
+            });
+            if (!started) SetTaskBusy(TaskMode::None);
+            return started;
+        });
+    // The list is stale once anything ran: read it again from the machine.
+    if (result.ran) OnScan();
+}
+
+void MainWindow::OnUninstallDone() {
+    SetTaskBusy(TaskMode::None);
+    SessionService::Instance().SetProgressText(L"就绪");
+}
+
+void MainWindow::OnSoftwareDetail() {
+    auto* sp = Software();
+    const int sel = ListView_GetNextItem(h_.list, -1, LVNI_SELECTED);
+    const ScanItem* it = sp ? sp->ItemAtRow(sel) : nullptr;
+    if (!it) return;
+    SoftwareEntry e;
+    const std::wstring facts =
+        SoftwareScanner::FindEntry(*it, e) ? SoftwareUninstall::DetailText(e) : it->detail;
+    const std::wstring content = SoftwareInventory::CategoryLabel(it->category) +
+        (it->version.empty() ? std::wstring() : L" · " + it->version);
+    TASKDIALOGCONFIG tc{};
+    tc.cbSize = sizeof(tc);
+    tc.hwndParent = hwnd_;
+    tc.pszWindowTitle = L"软件详情";
+    tc.pszMainIcon = TD_INFORMATION_ICON;
+    tc.pszMainInstruction = it->title.c_str();
+    tc.pszContent = content.c_str();
+    tc.pszExpandedInformation = facts.c_str();
+    // 关闭 is the default: Enter never starts an uninstall (same rule as
+    // dialogs::ConfirmTask).
+    TASKDIALOG_BUTTON buttons[] = {
+        { IDM_SW_OPEN_DIR,      L"打开安装目录" },
+        { IDM_SW_SYS_SETTINGS,  L"在系统设置中打开" },
+        { IDC_BTN_SW_UNINSTALL, L"卸载…" },
+    };
+    tc.cButtons = ARRAYSIZE(buttons);
+    tc.pButtons = buttons;
+    tc.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    tc.nDefaultButton = IDCANCEL;
+    int button = 0;
+    TaskDialogIndirect(&tc, &button, nullptr, nullptr);
+    if (button == IDM_SW_OPEN_DIR) {
+        OnSoftwareOpenDir();
+    } else if (button == IDM_SW_SYS_SETTINGS) {
+        // 设置 → 应用 → 已安装的应用 (the ms-settings URI scheme).
+        ShellExecuteW(hwnd_, L"open", L"ms-settings:appsfeatures", nullptr, nullptr, SW_SHOWNORMAL);
+    } else if (button == IDC_BTN_SW_UNINSTALL) {
+        OnSoftwareUninstall();   // the row is still selected
+    }
+}
+
 void MainWindow::OnSoftwareContextMenu() {
     auto* sp = Software();
     if (!sp) return;
@@ -3083,7 +3195,8 @@ void MainWindow::OnSoftwareContextMenu() {
     const auto cats = SoftwarePresenter::CategoryMenu(sp->AllRows());
     HMENU hMenu = CreatePopupMenu();
     AppendMenuW(hMenu, MF_STRING | (it ? 0 : MF_GRAYED), IDM_SW_OPEN_DIR, L"打开安装目录");
-    AppendMenuW(hMenu, MF_STRING | (it ? 0 : MF_GRAYED), IDM_LIST_INFO, L"说明（这是什么？）…");
+    AppendMenuW(hMenu, MF_STRING | (it ? 0 : MF_GRAYED), IDM_SW_DETAIL, L"软件详情…");
+    AppendMenuW(hMenu, MF_STRING | (it ? 0 : MF_GRAYED), IDM_SW_UNINSTALL, L"卸载…");
     AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
     HMENU sub = CreatePopupMenu();
     for (size_t i = 0; i < cats.size() && i < 100; ++i) {

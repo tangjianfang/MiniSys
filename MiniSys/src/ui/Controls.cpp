@@ -180,6 +180,11 @@ UiHandles CreateControls(HWND parent, HINSTANCE inst) {
     h.swCategory = CreateWindowExW(0, L"BUTTON", L"分类 ▾",
         WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
         0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_BTN_SW_CATEGORY), inst, nullptr);
+    // v2.30: 卸载 — opens the confirmation dialog for the selected rows, or
+    // for everything the filter shows when nothing is selected.
+    h.swUninstall = CreateWindowExW(0, L"BUTTON", L"卸载…",
+        WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+        0, 0, 0, 0, parent, reinterpret_cast<HMENU>(IDC_BTN_SW_UNINSTALL), inst, nullptr);
 
     // Use the default GUI font (Segoe UI) for all controls.
     HFONT font = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
@@ -195,7 +200,7 @@ UiHandles CreateControls(HWND parent, HINSTANCE inst) {
                       h.lblSearch, h.editSearch, h.chkMatchPath,
                       h.btnQuickFilter, h.tree, h.about, h.settings,
                       h.dash, h.swExportJson, h.swExportHtml, h.swCompare,
-                      h.swCategory }) {
+                      h.swCategory, h.swUninstall }) {
         SendMessageW(ctl, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
     }
 

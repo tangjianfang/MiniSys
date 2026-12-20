@@ -29,7 +29,7 @@ private:
     // for the current task state — the old per-handler EnableWindow calls
     // left sort buttons / column clicks / tab switches live while the
     // worker mutated the results vector.
-    enum class TaskMode { None, Scanning, Indexing, Executing, Exporting };
+    enum class TaskMode { None, Scanning, Indexing, Executing, Exporting, Uninstalling };
     void SetTaskBusy(TaskMode mode);
     void RunSearch();   // REVIEW-UI P1: worker-side search dispatch
 
@@ -114,6 +114,10 @@ private:
     void OnSoftwareExportHtml();              // 导出报表 HTML…
     void OnSoftwareCompare();                 // 迁移对比… (worker, live scan)
     void OnExportDone();                      // WM_APP_EXPORT_DONE
+    // v2.30: 卸载 (selected rows, else the filtered view) and 软件详情.
+    void OnSoftwareUninstall();
+    void OnSoftwareDetail();
+    void OnUninstallDone();                   // WM_APP_UNINSTALL_DONE
 
     TabId prevTab_ = TabId::Junk;             // v2.29: for the search-box swap
     // The search tab's query while the 软件清单 filter occupies the edit box.

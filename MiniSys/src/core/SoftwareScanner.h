@@ -28,6 +28,12 @@ public:
     // not rescan on the UI thread). `last` is empty before the first scan.
     static InventorySnapshot LastSnapshot();
 
+    // v2.30: the inventory entry behind a list row (same product key and
+    // version). False before the first scan in this process, and for a row
+    // restored from an earlier session's cache — those carry no uninstall
+    // command, which is why 卸载 asks for a fresh scan first.
+    static bool FindEntry(const ScanItem& item, SoftwareEntry& out);
+
 private:
     InventoryConfig cfg_;
     static std::mutex lastMu_;

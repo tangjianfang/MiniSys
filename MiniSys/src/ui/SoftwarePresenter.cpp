@@ -3,8 +3,8 @@
 #include "core/SessionService.h"
 #include "core/SoftwareInventory.h"
 #include "core/SoftwareScanner.h"
+#include "res/resource.h"
 #include "res/version.h"
-#include "ui/Dialogs.h"
 #include "ui/Layout.h"
 #include "util/StringUtils.h"
 
@@ -51,11 +51,38 @@ SoftwarePresenter::SoftwarePresenter(UiHandles ui)
     : TabPresenter(TabId::Software), ui_(ui) {}
 
 const std::vector<std::pair<const wchar_t*, int>>& SoftwarePresenter::Columns() {
+    // v2.30: 参考 added (the first three hint tags); the older columns gave
+    // up a little width so the eight still fit a default-sized window.
     static const std::vector<std::pair<const wchar_t*, int>> kCols = {
-        { L"分类", 110 }, { L"名称", 250 }, { L"版本", 110 }, { L"发布者", 170 },
-        { L"大小", 90 },  { L"安装日期", 96 }, { L"来源", 112 },
+        { L"分类", 100 }, { L"名称", 222 }, { L"版本", 104 }, { L"发布者", 150 },
+        { L"大小", 84 },  { L"安装日期", 96 }, { L"来源", 96 }, { L"参考", 224 },
     };
     return kCols;
+}
+
+// The filter matches the 参考 tags too: typing 运行中 or 可静默 narrows the
+// list to what the last scan found running / quiet-uninstallable.
+std::wstring SearchHaystack(const ScanItem& it) {
+    return ToLower(it.title + L" " + it.publisher + L" " + it.version + L" " +
+                   it.path.wstring() + L" " + it.hints + L" " +
+                   SoftwareInventory::CategoryLabel(it.category));
+}
+
+// The 参考 column: the scan stores every tag joined by " · "; the column has
+// room for the first three (the most important ones, in scan order). The
+// rest are in 软件详情 and the report.
+std::wstring HintsCell(const std::wstring& hints) {
+    std::wstring out;
+    size_t shown = 0;
+    for (size_t at = 0; at < hints.size() && shown < 3;) {
+        const size_t next = hints.find(L" · ", at);
+        if (!out.empty()) out += L" · ";
+        out += hints.substr(at, next == std::wstring::npos ? std::wstring::npos : next - at);
+        ++shown;
+        if (next == std::wstring::npos) break;
+        at = next + 3;
+    }
+    return out;
 }
 
 std::unique_ptr<Scanner> SoftwarePresenter::BuildScanner() {
@@ -99,9 +126,7 @@ void SoftwarePresenter::ApplyFilters() {
     for (const auto& it : all_) {
         if (!category_.empty() && it.category != category_) continue;
         if (!q.empty()) {
-            const std::wstring hay = ToLower(it.title + L" " + it.publisher + L" " +
-                                             it.version + L" " + it.path.wstring());
-            if (hay.find(q) == std::wstring::npos) continue;
+            if (SearchHaystack(it).find(q) == std::wstring::npos) continue;
         }
         view_.push_back(it);
     }
@@ -160,6 +185,14 @@ void SoftwarePresenter::ApplyFilters() {
                 return less(a.sources, b.sources);
             });
             break;
+        case 7:
+            std::stable_sort(view_.begin(), view_.end(), [&](const ScanItem& a, const ScanItem& b) {
+                if (a.hints.empty() || b.hints.empty()) {
+                    return knownFirst(!a.hints.empty(), !b.hints.empty());
+                }
+                return less(a.hints, b.hints);
+            });
+            break;
         default:
             break;
     }
@@ -177,6 +210,7 @@ std::wstring SoftwarePresenter::CellText(const ScanItem& it, int col) const {
             const std::wstring d = DateText(it.createTime);
             return d.empty() ? std::wstring(L"—") : d;
         }
+        case 7:  return HintsCell(it.hints);
         default: return SourceLabel(it.sources);
     }
 }
@@ -241,29 +275,17 @@ void SoftwarePresenter::OnColumnClick(int col) {
 
 void SoftwarePresenter::OnItemActivated(int row) {
     const ScanItem* it = ItemAtRow(row);
-    if (!it) return;
-    // The row's facts, as the scanner recorded them (detail is multi-line).
-    TASKDIALOGCONFIG tc{};
-    tc.cbSize = sizeof(tc);
-    tc.hwndParent = ui_.main;
-    tc.pszWindowTitle = L"软件说明";
-    tc.pszMainIcon = TD_INFORMATION_ICON;
-    tc.pszMainInstruction = it->title.c_str();
-    tc.pszContent = (it->detail +
-                     L"\n\n这是只读清单：本页不能卸载，也不能删除任何东西。").c_str();
-    tc.dwCommonButtons = TDCBF_OK_BUTTON;
-    TaskDialogIndirect(&tc, nullptr, nullptr, nullptr);
+    if (!it || !ui_.main) return;
+    // v2.30: 软件详情 belongs to MainWindow (it offers 卸载…, which needs the
+    // dialog); the activated row is the selected one.
+    PostMessageW(ui_.main, WM_COMMAND, MAKEWPARAM(IDM_SW_DETAIL, 0), 0);
 }
 
 dashboard::Model SoftwarePresenter::Dashboard() const {
     std::vector<ScanItem> base;
     const std::wstring q = ToLower(textFilter_);
     for (const auto& it : all_) {
-        if (!q.empty()) {
-            const std::wstring hay = ToLower(it.title + L" " + it.publisher + L" " +
-                                             it.version + L" " + it.path.wstring());
-            if (hay.find(q) == std::wstring::npos) continue;
-        }
+        if (!q.empty() && SearchHaystack(it).find(q) == std::wstring::npos) continue;
         base.push_back(it);
     }
     return dashboard::Build(base, category_, !all_.empty() && base.empty());

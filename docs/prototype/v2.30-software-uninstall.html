@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniSys v2.30 原型 — 软件卸载与参考信息</title>
+<style>
+:root{--accent:#0067c0;--accentDark:#00549e;--chrome:#f5f6f8;--pill:#e8f1fb;--line:#dcdcdf;
+--ink:#1a1a1a;--muted:#5a5a5a;--warn:#b25000;--warnBg:#fff4e5;--miss:#c62828;--ok:#1a7f37;--dim:#8a8a8e}
+*{box-sizing:border-box}
+body{margin:0;padding:24px 28px 60px;background:#eceef1;color:var(--ink);
+font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:17px;margin:34px 0 6px}
+.lead{color:var(--muted);margin:0 0 6px;max-width:1100px}
+.frame{margin-top:12px;padding:14px;background:#fff;border:1px solid var(--line);border-radius:8px}
+.notes{margin:12px 0 0;padding:0;list-style:none;max-width:1100px}
+.notes li{margin:4px 0;padding-left:22px;position:relative;color:#333}
+.notes li b{color:var(--accentDark)}
+.notes li:before{content:attr(data-n);position:absolute;left:0;top:1px;width:16px;height:16px;border-radius:50%;
+background:var(--accent);color:#fff;font-size:11px;line-height:16px;text-align:center}
+.win{width:1100px;height:720px;background:var(--chrome);border:1px solid #a0a4ab;border-radius:8px 8px 0 0;
+overflow:hidden;position:relative;box-shadow:0 6px 24px rgba(0,0,0,.18);user-select:none}
+.titlebar{height:30px;display:flex;align-items:center;padding:0 10px;font-size:12px;color:#222}
+.btn{position:absolute;height:30px;border:1px solid #c6ccd4;background:#fbfbfc;border-radius:4px;font-size:12.5px;
+display:flex;align-items:center;padding:0 10px;color:#111;white-space:nowrap}
+.btn.danger{border-color:#c62b2b;background:#c62b2b;color:#fff;font-weight:bold;justify-content:center}
+.btn.disabled{opacity:.45}
+.btn.primary{border:0;color:#fff;font-weight:bold;justify-content:center;background:var(--accent)}
+.lbl{position:absolute;font-size:12px;color:#222;line-height:22px}
+.edit{position:absolute;height:24px;border:1px solid #7a7a7a;border-radius:3px;background:#fff;font-size:12.5px;
+padding:0 6px;line-height:22px;color:#333}
+.dash{position:absolute;background:#fff;border:1px solid var(--line);font-size:12px;padding:6px 10px;color:var(--muted)}
+.list{position:absolute;background:#fff;border:1px solid #7a7a7a;overflow:hidden;font-size:12.5px}
+.list table{border-collapse:collapse;width:100%;table-layout:fixed}
+.list th{height:24px;background:#fff;border-bottom:1px solid #d8d8dc;border-right:1px solid #e4e4e8;font-weight:normal;
+text-align:left;padding:0 6px;white-space:nowrap;position:relative}
+.list td{height:24px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #f1f1f3}
+.list tr:nth-child(even) td{background:#f6f8fa}
+.list tr.sel td{background:#cce4f7}
+.tag{display:inline-block;margin-right:4px;padding:0 5px;border-radius:8px;background:#eef0f3;color:#333;font-size:11px;line-height:16px}
+.tag.run{background:#fde8e8;color:#b3261e}
+.tag.keep{background:var(--warnBg);color:var(--warn)}
+.tag.ok{background:#e6f4ea;color:var(--ok)}
+.veil{position:absolute;inset:30px 0 0;background:rgba(20,24,30,.42);z-index:5}
+.dlg{position:absolute;left:170px;top:40px;width:760px;background:#f9f9fb;border:1px solid #8a9099;border-radius:6px;
+box-shadow:0 14px 40px rgba(0,0,0,.35);z-index:6;padding:0 0 12px}
+.dlg .cap{height:32px;padding:0 12px;font-size:13px;font-weight:bold;display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.dlg .body{padding:10px 14px 0}
+.dlg p{margin:0 0 8px;font-size:12.5px;color:#333}
+.dlg .box{height:250px;border:1px solid #7a7a7a;background:#fff;overflow:auto;font-size:12.5px}
+.dlg .box table{width:100%;border-collapse:collapse;table-layout:fixed}
+.dlg .box th{position:sticky;top:0;height:23px;background:#fff;border-bottom:1px solid #d8d8dc;text-align:left;font-weight:normal;padding:0 6px}
+.dlg .box td{height:23px;padding:0 6px;border-bottom:1px solid #f1f1f3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dlg .box tr.blk td{color:var(--dim)}
+.dlg .box tr.on td{background:#e5f0fb}
+.dlg .box input{margin:0 6px 0 0;vertical-align:-2px}
+.dlg .detail{height:58px;margin-top:8px;border:1px solid var(--line);background:#fff;padding:4px 8px;font-size:12px;color:#333;
+white-space:pre-wrap;overflow:auto}
+.dlg .opt{margin-top:8px;font-size:12.5px}
+.dlg .sum{margin-top:8px;font-size:12.5px;font-weight:bold}
+.dlg .prog{height:14px;margin-top:8px;border:1px solid #a0a4ab;background:#fff;overflow:hidden}
+.dlg .prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .5s}
+.dlg .foot{position:absolute;right:14px;bottom:12px;display:flex;gap:8px}
+.dlg .foot .btn,.dlg .foot button{position:static;height:28px;padding:0 14px;font-size:12.5px;border:1px solid #c6ccd4;background:#fbfbfc;border-radius:4px}
+.dlg .foot button.go{background:#c62b2b;border-color:#c62b2b;color:#fff;font-weight:bold}
+.dlg .foot button.def{border-color:var(--accent);color:var(--accentDark)}
+.dlg.hidden{display:none}
+.stat{position:absolute;font-size:12px;color:#333}
+</style>
+</head>
+<body>
+<h1>MiniSys v2.30 原型 — 软件清单：卸载与参考信息</h1>
+<p class="lead">可点击：点「卸载…」打开确认框；点「开始卸载」看进行中与结果；双击列表行看软件详情。
+静默卸载默认关闭，仅对有文档依据的卸载方式生效。</p>
+
+<div class="frame">
+<div class="win" id="win">
+  <div class="titlebar">MiniSys — 磁盘瘦身助手 v2.30</div>
+  <div class="btn" style="left:12px;top:36px">扫描</div>
+  <div class="btn" style="left:108px;top:36px">导出清单 JSON…</div>
+  <div class="btn" style="left:244px;top:36px">导出报表 HTML…</div>
+  <div class="btn" style="left:396px;top:36px">迁移对比…</div>
+  <div class="btn danger" id="btnUninstall" style="left:520px;top:36px;width:96px">卸载筛选结果 (5)…</div>
+  <div class="btn" style="right:12px;top:36px;width:124px">分类 ▾  全部分类</div>
+  <div class="lbl" style="left:12px;top:80px">筛选:</div>
+  <div class="edit" style="left:68px;right:12px;top:79px">运行中</div>
+  <div class="dash" style="left:12px;right:12px;top:112px;height:74px">
+    共 5 项 · 体积合计 3.84 GB（估算 + 实测）　|　可卸载 4 项，约 3.2 GB　|　1 项正在运行　|　2 项可静默卸载
+  </div>
+  <div class="list" style="left:12px;right:12px;top:194px;bottom:60px">
+    <table id="rows">
+      <colgroup><col style="width:100px"><col style="width:210px"><col style="width:100px"><col style="width:140px">
+      <col style="width:84px"><col style="width:92px"><col style="width:96px"><col></colgroup>
+      <tr><th>分类</th><th>名称 ▾</th><th>版本</th><th>发布者</th><th>大小</th><th>安装日期</th><th>来源</th><th>参考</th></tr>
+    </table>
+  </div>
+  <div class="stat" style="left:12px;bottom:30px">就绪</div>
+  <div class="stat" style="right:12px;bottom:12px;color:#777">双击一行查看「软件详情」</div>
+
+  <div class="veil" id="veil" hidden></div>
+
+  <!-- B: 确认 -->
+  <div class="dlg hidden" id="dlgConfirm" style="height:500px">
+    <div class="cap" id="confirmCap">卸载筛选结果中的 5 个软件</div>
+    <div class="body">
+      <p>将逐个调用<b>每个软件自己的卸载程序</b>——与在系统「设置 → 应用 → 已安装的应用」里点卸载是同一条命令。
+         MiniSys 不删除文件、不改注册表。</p>
+      <div class="box"><table>
+        <colgroup><col style="width:22px"><col><col style="width:90px"><col style="width:78px"><col></colgroup>
+        <tr><th></th><th>软件</th><th>版本</th><th>大小</th><th>参考</th></tr>
+        <tr class="on"><td><input type="checkbox" checked></td><td>Unity Hub</td><td>3.3.5</td><td>312 MB</td>
+            <td><span class="tag ok">可静默</span>厂商登记了静默卸载命令</td></tr>
+        <tr class="on"><td><input type="checkbox" checked></td><td>Notepad++ (64-bit x64)</td><td>8.6.9</td><td>14 MB</td>
+            <td><span class="tag ok">可静默</span></td></tr>
+        <tr><td><input type="checkbox" checked></td><td>Everything</td><td>1.4.1</td><td>3 MB</td>
+            <td><span class="tag run">运行中 1</span><span class="tag">开机自启</span>卸载时可能要求先关闭</td></tr>
+        <tr><td><input type="checkbox"></td><td>Microsoft Visual C++ 2015-2022 Redistributable (x64)</td><td>14.44</td><td>25 MB</td>
+            <td><span class="tag keep">建议保留</span>运行库：其他软件可能依赖它</td></tr>
+        <tr class="blk"><td>⛔</td><td>极品飞车：集结高清模拟器</td><td>—</td><td>—</td>
+            <td><span class="tag">不可卸载</span>卸载程序文件不存在：<code>C:\WeGameApps\rail_apps\NFSM(2002236)\…卸载.exe</code></td></tr>
+      </table></div>
+      <div class="detail">Unity Hub 3.3.5 · Inno Setup · 卸载程序：C:\Program Files\Unity Hub\Uninstall Unity Hub.exe
+需要管理员权限：会出现 Windows 的管理员确认（UAC）</div>
+      <label class="opt"><input type="checkbox" id="optSilent"> 静默卸载（仅 Windows Installer、Inno Setup、商店应用和登记了静默卸载命令的软件；
+        其余软件仍会显示它自己的卸载界面）</label>
+      <div class="sum" id="confirmSum">已选 3 项 · 预计释放约 329 MB · 1 项需要管理员确认</div>
+      <div class="prog" hidden><i></i></div>
+    </div>
+    <div class="foot">
+      <button class="def" id="btnCancelConfirm">取消</button>
+      <button class="go" id="btnGo">开始卸载</button>
+    </div>
+  </div>
+
+  <!-- C: 进行中 / 结果 -->
+  <div class="dlg hidden" id="dlgRun" style="height:440px">
+    <div class="cap" id="runCap">正在卸载 2 / 3：Notepad++ (64-bit x64)</div>
+    <div class="body">
+      <p id="runLine">请按卸载程序自己的提示操作；需要关闭的程序请自行保存后关闭。</p>
+      <div class="prog"><i id="runBar"></i></div>
+      <div class="box" id="runLog" style="height:250px;margin-top:8px;white-space:pre-wrap;padding:4px 8px;color:#333"></div>
+    </div>
+    <div class="foot">
+      <button id="btnStop">停止后续</button>
+      <button class="def" id="btnRescan" hidden>重新扫描</button>
+      <button id="btnCloseRun" hidden>关闭</button>
+    </div>
+  </div>
+
+  <!-- D: 软件详情 -->
+  <div class="dlg hidden" id="dlgDetail" style="height:470px">
+    <div class="cap">软件详情 — Unity Hub 3.3.5</div>
+    <div class="body">
+      <div class="box" style="height:340px;white-space:pre-wrap;padding:6px 10px">分类        游戏与平台　·　发布者  Unity Technologies Inc.　·　已安装 412 天
+安装日期    2025-10-04　　体积  312 MB（估算）　　来源  系统(64位)
+安装位置    C:\Program Files\Unity Hub
+卸载方式    Inno Setup（可静默）
+卸载命令    "C:\Program Files\Unity Hub\Uninstall Unity Hub.exe" /allusers
+静默命令    "C:\Program Files\Unity Hub\Uninstall Unity Hub.exe" /allusers /S   ← 厂商登记
+卸载程序    Uninstall Unity Hub.exe　6.0.0.0　Unity Technologies Inc.（文件存在）
+权限        本机安装 · 需要管理员确认（UAC）
+运行参考    未在运行 · 无服务 / 驱动 · 开机自启动：HKLM Run「Unity Hub」
+注册信息    HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\UnityHub_is1
+相关链接    https://unity.com/cn/download</div>
+    </div>
+    <div class="foot">
+      <button id="btnOpenDir">打开安装目录</button>
+      <button id="btnOpenSettings">在系统设置中打开</button>
+      <button class="def" id="btnCloseDetail">关闭</button>
+      <button class="go" id="btnUninstallOne">卸载…</button>
+    </div>
+  </div>
+</div>
+</div>
+
+<ul class="notes">
+  <li data-n="1"><b>「卸载筛选结果 (N)…」</b>：有选中行时只针对选中行，否则针对当前筛选出的全部行；点击后逐项确认，不提供“全部不再询问”。</li>
+  <li data-n="2"><b>参考列</b>：可静默 / 运行中 N / 开机自启 / 服务 N / 需管理员 / 建议保留（运行库、驱动、安全软件、系统更新）/ 不可卸载。筛选框可直接输入这些词，例如输入「运行中」只留在跑的。</li>
+  <li data-n="3"><b>确认框</b>：不可卸载的行灰显并写明原因；建议保留的行默认不勾选；下方显示选中项的卸载命令，命令对用户可见。</li>
+  <li data-n="4"><b>静默卸载</b>默认关闭。勾选后也只有 Windows Installer、Inno Setup、商店应用和登记了 QuietUninstallString 的条目会静默；其余照常显示自己的界面。</li>
+  <li data-n="5"><b>进行中</b>：一次只跑一个（Windows Installer 不允许并发）；「停止后续」在当前项结束后生效，不杀进程；每项结束后重新核对登记信息是否真的消失。</li>
+  <li data-n="6"><b>结果</b>：已卸载 / 需要重启完成 / 已取消 / 失败（原因）/ 未完成。MSI 的 1641 与 3010 都算成功；所有命令都带“不重启”。</li>
+  <li data-n="7"><b>软件详情</b>（双击一行）：卸载方式与命令、卸载程序文件是否还在及其版本信息、是否在运行、服务与驱动、自启动、注册表项、已安装天数。</li>
+</ul>
+
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const data=[
+    ['游戏与平台','Unity Hub','3.3.5','Unity Technologies Inc.','312 MB','2025-10-04','系统(64位)',
+     '<span class="tag ok">可静默</span><span class="tag">需管理员</span>已装 412 天'],
+    ['开发工具','Notepad++ (64-bit x64)','8.6.9','Don Ho','14 MB','2026-08-12','系统(64位)',
+     '<span class="tag ok">可静默</span><span class="tag">已装 130 天</span>'],
+    ['系统工具','Everything','1.4.1.1032','voidtools','3 MB','2025-06-02','系统(64位)',
+     '<span class="tag run">运行中 1</span><span class="tag">开机自启</span>厂商卸载程序'],
+    ['运行库与更新','Microsoft Visual C++ 2015-2022 Redistributable (x64)','14.44.35211','Microsoft Corporation','25 MB','2026-05-20','系统(64位)',
+     '<span class="tag keep">建议保留</span><span class="tag">Windows Installer</span>可静默'],
+    ['游戏与平台','极品飞车：集结高清模拟器','—','Tencent','—','2025-03-11','系统(32位)',
+     '<span class="tag">不可卸载</span>卸载程序文件不存在']];
+  const tb=$('rows');
+  data.forEach(r=>{const tr=document.createElement('tr');tr.innerHTML='<td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td><td>'+r[6]+'</td><td>'+r[7]+'</td>';
+    tr.ondblclick=()=>openDlg('dlgDetail');tb.appendChild(tr);});
+  function openDlg(id){$('veil').hidden=false;['dlgConfirm','dlgRun','dlgDetail'].forEach(d=>$(d).classList.toggle('hidden',d!==id));}
+  function closeAll(){$('veil').hidden=true;['dlgConfirm','dlgRun','dlgDetail'].forEach(d=>$(d).classList.add('hidden'));clearInterval(timer);}
+  $('btnUninstall').onclick=()=>openDlg('dlgConfirm');
+  $('btnCancelConfirm').onclick=closeAll;
+  $('btnCloseDetail').onclick=closeAll;
+  $('btnUninstallOne').onclick=()=>openDlg('dlgConfirm');
+  let timer=null;
+  $('btnGo').onclick=()=>{
+    openDlg('dlgRun');
+    $('btnStop').hidden=false;$('btnRescan').hidden=true;$('btnCloseRun').hidden=true;
+    $('runBar').style.width='0%';$('runLog').textContent='';
+    const steps=['Unity Hub 3.3.5','Notepad++ (64-bit x64) 8.6.9','Everything 1.4.1.1032'];
+    const notes=['✓ 已卸载（登记信息已消失）','↻ 需要重启才能完成（msiexec 3010）','✗ 失败：卸载程序无法启动 (3)'];
+    let i=0;
+    timer=setInterval(()=>{
+      if(i<steps.length){$('runCap').textContent='正在卸载 '+(i+1)+' / 3：'+steps[i];
+        $('runBar').style.width=Math.round((i+0.5)/3*100)+'%';
+        $('runLog').textContent+=steps[i]+'\n'+notes[i]+'\n\n';i++;}
+      else{$('runCap').textContent='完成：已卸载 1 个 · 需要重启完成 1 个 · 失败 1 个 · 约释放 326 MB';
+        $('runBar').style.width='100%';$('btnStop').hidden=true;$('btnRescan').hidden=false;$('btnCloseRun').hidden=false;clearInterval(timer);}
+    },700);
+  };
+  $('btnStop').onclick=()=>{$('runLog').textContent+='\n⏹ 当前这一项结束后停止，不再继续后面的项目。\n';};
+  $('btnRescan').onclick=closeAll;$('btnCloseRun').onclick=closeAll;
+})();
+</script>
+</body>
+</html>

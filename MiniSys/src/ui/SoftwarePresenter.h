@@ -11,10 +11,13 @@
 
 namespace minisys {
 
-// v2.29: the 软件清单 page. READ-ONLY by construction — it deliberately does
-// NOT derive from ListTabPresenter, so every checkbox / execute / preview path
-// in MainWindow (which dynamic_casts to ListTabPresenter) is a no-op here, on
-// top of the rows being RiskLevel::InfoOnly (docs/DESIGN-v2.29 §只读).
+// v2.29: the 软件清单 page. Rows stay READ-ONLY for the delete pipeline — it
+// deliberately does NOT derive from ListTabPresenter, so every checkbox /
+// execute / preview path in MainWindow (which dynamic_casts to
+// ListTabPresenter) is a no-op here, on top of the rows being
+// RiskLevel::InfoOnly (docs/DESIGN-v2.29 §只读).
+// v2.30: uninstalling goes its own way — MainWindow::OnSoftwareUninstall →
+// uninstall_dlg → SoftwareUninstall::Run, never through OnExecute / AiDelete.
 class SoftwarePresenter : public TabPresenter {
 public:
     explicit SoftwarePresenter(UiHandles ui);
@@ -55,7 +58,7 @@ public:
     // "u_<label>" for a user-typed category name; "" when the name is unusable.
     static std::wstring CustomCategoryId(const std::wstring& label);
 
-    // The page's columns: 分类 / 名称 / 版本 / 发布者 / 大小 / 安装日期 / 来源.
+    // The page's columns: 分类 / 名称 / 版本 / 发布者 / 大小 / 安装日期 / 来源 / 参考.
     static const std::vector<std::pair<const wchar_t*, int>>& Columns();
 
 private:

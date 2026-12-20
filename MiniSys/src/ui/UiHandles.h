@@ -43,6 +43,7 @@ struct UiHandles {
     HWND swExportHtml = nullptr; // "导出报表 HTML…"
     HWND swCompare = nullptr;    // "迁移对比…"
     HWND swCategory = nullptr;   // "分类 ▾" picker
+    HWND swUninstall = nullptr;  // v2.30: "卸载…" (selected rows, else the filtered view)
 };
 
 } // namespace minisys

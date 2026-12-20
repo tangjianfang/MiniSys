@@ -46,6 +46,7 @@ UINT DoneMessageFor(SessionService::TaskKind kind) {
         case SessionService::TaskKind::Previewing: return WM_APP_PREVIEW_DONE;
         case SessionService::TaskKind::FolderExpand: return WM_APP_TREE_CHILDREN;
         case SessionService::TaskKind::Exporting:  return WM_APP_EXPORT_DONE;
+        case SessionService::TaskKind::Uninstalling: return WM_APP_UNINSTALL_DONE;
         case SessionService::TaskKind::Executing:
         case SessionService::TaskKind::None:
         default:                                   return WM_APP_OP_DONE;
@@ -83,7 +84,7 @@ void SessionService::Post(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         (msg == WM_APP_SCAN_DONE || msg == WM_APP_OP_DONE ||
          msg == WM_APP_SEARCH_DONE || msg == WM_APP_VERIFY_DONE ||
          msg == WM_APP_PREVIEW_DONE || msg == WM_APP_TASK_STARTED ||
-         msg == WM_APP_EXPORT_DONE)) {
+         msg == WM_APP_EXPORT_DONE || msg == WM_APP_UNINSTALL_DONE)) {
         wp = static_cast<WPARAM>(taskGen_.load());
     }
     PostMessageW(hwnd, msg, wp, lp);
@@ -125,6 +126,12 @@ bool SessionService::RunExportAsync(std::function<void()> body) {
     if (IsBusy()) return false;
     SetProgress(L"正在生成…");
     return StartTask(TaskKind::Exporting, std::move(body));
+}
+
+bool SessionService::RunUninstallAsync(std::function<void()> body) {
+    if (IsBusy()) return false;
+    SetProgress(L"正在卸载软件…");
+    return StartTask(TaskKind::Uninstalling, std::move(body));
 }
 
 // v2.26: mirror one tab's current rows to the AI text cache (see
@@ -187,6 +194,7 @@ Json ScanItemToJson(const ScanItem& it) {
     if (!it.version.empty())   j.Set(L"version", Json(it.version));
     if (!it.publisher.empty()) j.Set(L"publisher", Json(it.publisher));
     if (!it.sources.empty())   j.Set(L"sources", Json(it.sources));
+    if (!it.hints.empty())     j.Set(L"hints", Json(it.hints));
     return j;
 }
 
@@ -216,6 +224,7 @@ bool JsonToScanItem(const Json& j, ScanItem& it) {
     it.version   = j.Get(L"version").AsString();
     it.publisher = j.Get(L"publisher").AsString();
     it.sources   = j.Get(L"sources").AsString();
+    it.hints     = j.Get(L"hints").AsString();
     return !it.path.empty();
 }
 

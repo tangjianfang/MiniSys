@@ -27,7 +27,7 @@ std::vector<Named> AllControls(const UiHandles& u) {
         { u.btnQuickFilter, L"btnQuickFilter" },
         { u.dash, L"dash" },           { u.swExportJson, L"swExportJson" },
         { u.swExportHtml, L"swExportHtml" }, { u.swCompare, L"swCompare" },
-        { u.swCategory, L"swCategory" },
+        { u.swCategory, L"swCategory" }, { u.swUninstall, L"swUninstall" },
         { u.list, L"list" },             { u.tree, L"tree" },
         { u.status, L"status" },         { u.progress, L"progress" },
     };

@@ -95,12 +95,13 @@ void LayoutWindow(const UiHandles& ui, int W, int H, bool showSettings,
                  SWP_NOZORDER);
 
     // v2.29 (软件清单): the action row reads [扫描][导出清单 JSON…]
-    // [导出报表 HTML…][迁移对比…] with [分类 ▾] right-anchored. 执行 /
+    // [导出报表 HTML…][迁移对比…][卸载…] with [分类 ▾] right-anchored. 执行 /
     // 迁移目标 / 打开所在位置 are hidden on that page, so their slots are free.
     if (showSoftware) {
         const int swJsonW = Scale(124, dpi);
         const int swHtmlW = Scale(140, dpi);
         const int swCmpW  = Scale(110, dpi);
+        const int swUninW = Scale(84, dpi);
         const int swCatW  = Scale(124, dpi);
         int sx = pad + scanW + pad;
         SetWindowPos(ui.swExportJson, nullptr, sx, btnY, swJsonW, btnH, SWP_NOZORDER);
@@ -108,6 +109,9 @@ void LayoutWindow(const UiHandles& ui, int W, int H, bool showSettings,
         SetWindowPos(ui.swExportHtml, nullptr, sx, btnY, swHtmlW, btnH, SWP_NOZORDER);
         sx += swHtmlW + pad;
         SetWindowPos(ui.swCompare,    nullptr, sx, btnY, swCmpW, btnH, SWP_NOZORDER);
+        sx += swCmpW + pad;
+        // The right group wins when the window is too narrow for both.
+        SetWindowPos(ui.swUninstall,  nullptr, sx, btnY, swUninW, btnH, SWP_NOZORDER);
         SetWindowPos(ui.swCategory,   nullptr, W - pad - swCatW, btnY, swCatW, btnH,
                      SWP_NOZORDER);
     }

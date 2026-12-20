@@ -42,6 +42,7 @@ struct ScanItem {
     std::wstring        version;
     std::wstring        publisher;
     std::wstring        sources;     // comma-separated source keys ("Arp64,Appx")
+    std::wstring        hints;       // v2.30 软件清单: 参考 tags joined by " · " ("运行中 2 · 可静默")
 };
 
 // Progress callback: (current, total, message). total may be 0 if unknown.

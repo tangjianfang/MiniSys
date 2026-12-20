@@ -161,7 +161,7 @@ AI 的评估结论**不会**绕过以下任何一条；每条都是工具内置�
 约束：GUI 打开时 scan/search/delete 都会拒绝（退出码 3）——缓存与
 history.jsonl 不并发写；scan/search 可加 `-takeover` 自动接管。
 
-## 6. 软件清单与迁移核对（v2.29，只读）
+## 6. 软件清单与迁移核对（v2.29 只读；v2.30 加参考信息字段）
 
 设计文档：`docs/DESIGN-v2.29-software-inventory.md`。
 
@@ -228,3 +228,25 @@ MiniSys.exe compare old.json new.json --json 结果.json     # 两边都用文�
 AI 侧的典型用法：读 `--json` 结果，把 `MISSING` / `PARTIAL` 行整理成安装
 清单（可配合 `winget export` / `winget import` 做批量安装，两者互补：
 winget 认的是它自己的包源，MiniSys 核对的是注册表里实际登记了什么）。
+
+### v2.30 新增字段：卸载方式与参考信息
+
+设计文档：`docs/DESIGN-v2.30-software-uninstall.md`。清单 JSON 的每一项多三个
+**可选**字段（结构版本不变，旧清单没有它们，读入时取缺省值）：
+
+| 字段 | 取值 | AI 侧怎么用 |
+|---|---|---|
+| `uninstall.method` | `msi` / `inno` / `quiet` / `vendor` / `store` / `none` | 判断能否静默卸载：`vendor` 只能交互，`none` 没有登记卸载命令 |
+| `hints[]` | `可静默`、`仅交互`、`不可卸载`、`建议保留（运行库 / 驱动 / 安全软件 / 系统自带 / 更新）`、`运行中 N`、`服务 N`、`服务/驱动 N`、`开机自启`、`需管理员`、`已装 N 天`、`应用数据 <大小>` | 给卸载建议前先看这一列；带「建议保留」或「不可卸载」的不要建议卸载 |
+| `installedDays` | 整数；`-1` 表示未知 | 「哪些软件装了很久没打开」这类问题的第一手数据 |
+
+- 分析报表多两列：「卸载方式」是中文名称（`Windows Installer` / `Inno Setup` /
+  `厂商静默命令` / `厂商卸载程序` / `商店应用`），「参考」是 `hints` 的全量。
+- 镜像 `ai\results-software.jsonl` 每行多一个 `hints` 字符串（各标签以 ` · ` 连接）。
+- 参考信息的口径：进程和服务的归属按「映像 / 服务程序位于登记的安装目录之下」判断，
+  安装目录没有登记的软件看不出「运行中」；应用数据只量商店应用的
+  `%LOCALAPPDATA%\Packages\<包系列名>`。
+- **命令行没有 `uninstall`，`delete` 对软件清单仍然拒绝。** 卸载只在 MiniSys 界面的
+  「软件清单」页进行（「卸载…」按钮或右键「卸载…」），因为需要逐项确认。用户要卸载软件时：
+  用 `inventory` 的参考信息给出建议和风险提示，请用户在界面上操作（或给出系统
+  `ms-settings:appsfeatures` 的入口）。**不要替用户执行厂商的卸载命令或 `msiexec /x`。**

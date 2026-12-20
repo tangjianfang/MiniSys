@@ -156,12 +156,33 @@ TEST_F(SoftwarePageTests, RefreshListsWhatTheSessionHolds) {
     p.Refresh();
     EXPECT_EQ(p.AllRows().size(), 6u);
     EXPECT_EQ(p.Snapshot().size(), 6u);
-    EXPECT_EQ(p.Columns().size(), 7u);
+    EXPECT_EQ(p.Columns().size(), 8u);
     EXPECT_STREQ(p.Columns().front().first, L"分类");
-    EXPECT_STREQ(p.Columns().back().first, L"来源");
+    EXPECT_STREQ(p.Columns()[6].first, L"来源");
+    EXPECT_STREQ(p.Columns().back().first, L"参考") << "v2.30: the eighth column";
     EXPECT_EQ(p.ItemAtRow(0)->uid, L"python (64-bit)");
     EXPECT_EQ(p.ItemAtRow(-1), nullptr);
     EXPECT_EQ(p.ItemAtRow(6), nullptr);
+}
+
+// v2.30: the 参考 tags are searchable, so "卸载筛选结果" can mean "everything
+// that is running", "everything that uninstalls quietly", …
+TEST_F(SoftwarePageTests, TextFilterMatchesTheReferenceTagsAndTheCategoryLabel) {
+    auto rows = SampleRows();
+    rows[2].hints = L"厂商卸载程序 · 仅交互 · 运行中 2 · 开机自启";
+    rows[3].hints = L"Windows Installer · 可静默";
+    SessionService::Instance().StoreResults(TabId::Software, rows);
+    SoftwarePresenter p(UiHandles{});
+    p.Refresh();
+    p.SetTextFilter(L"运行中");
+    ASSERT_EQ(p.Snapshot().size(), 1u);
+    EXPECT_EQ(p.Snapshot()[0].uid, L"git");
+    p.SetTextFilter(L"可静默");
+    ASSERT_EQ(p.Snapshot().size(), 1u);
+    EXPECT_EQ(p.Snapshot()[0].uid, L"steam");
+    p.SetTextFilter(L"游戏");
+    ASSERT_EQ(p.Snapshot().size(), 1u) << "the category label is searchable too";
+    EXPECT_EQ(p.Snapshot()[0].uid, L"steam");
 }
 
 TEST_F(SoftwarePageTests, TextFilterMatchesNamePublisherVersionAndPath) {
@@ -308,7 +329,10 @@ TEST_F(SoftwarePageTests, SupplyDispInfoIsBoundsChecked) {
     di.item.iItem = 99;
     EXPECT_FALSE(p.SupplyDispInfo(&di));
     di.item.iItem = 0;
-    di.item.iSubItem = 7;
+    di.item.iSubItem = 7;               // v2.30: 参考 — blank until a scan records tags
+    ASSERT_TRUE(p.SupplyDispInfo(&di));
+    EXPECT_STREQ(buf, L"");
+    di.item.iSubItem = 8;
     EXPECT_FALSE(p.SupplyDispInfo(&di));
     di.item.iSubItem = -1;
     EXPECT_FALSE(p.SupplyDispInfo(&di));
